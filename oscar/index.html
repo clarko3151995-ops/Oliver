@@ -15,7 +15,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" id="themeColor" content="#05080F">
   <!-- before paint, so light mode never flashes dark -->
-  <script>try { if (localStorage.getItem('oscarTheme') === 'light') { document.documentElement.dataset.theme = 'light'; document.getElementById('themeColor').content = '#F4F6FA'; } } catch (e) {}</script>
+  <script>try { if (localStorage.getItem('oscarTheme') === 'light') { document.documentElement.dataset.theme = 'light'; document.getElementById('themeColor').content = '#EFE9DD'; } } catch (e) {}</script>
 
   <style>
     /* Navy and amber, dark by default; Settings has a light mode, which reads better in a sunny parking lot. */
@@ -37,11 +37,13 @@
       --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
       color-scheme: dark;
     }
+    /* light mode: warm off-white, not glaring white (Clark 2026-12-04: "way too bright"); deeper amber with light text */
     :root[data-theme="light"] {
-      --bg: #F4F6FA; --card: #FFFFFF; --card-hi: #EDF1F7;
-      --accent-text: #8A4B00; --gold: #7A5A1E; --tint: rgba(217, 119, 6, .14);
+      --bg: #EFE9DD; --card: #F7F3EA; --card-hi: #E6DECF;
+      --amber: #B45309; --amber-hover: #9A4708; --on-amber: #FFFDF8;
+      --accent-text: #8A4B00; --gold: #7A5A1E; --tint: rgba(180, 83, 9, .12);
       --coral: #B42318; --coral-tint: rgba(180, 35, 24, .10);
-      --text: #0D192E; --muted: #3F4B60; --hair: rgba(13, 25, 46, .16);
+      --text: #0D192E; --muted: #4A5468; --hair: rgba(13, 25, 46, .18);
       color-scheme: light;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -119,22 +121,20 @@
       background: var(--card); border: 1px solid var(--hair); border-radius: 1.25rem;
       padding: 1.25rem; display: flex; flex-direction: column; gap: 1.1rem;
     }
-    .camera {
-      position: relative; border: 2px dashed rgba(217, 119, 6, .55); border-radius: 1rem;
-      padding: 1.75rem 1rem; text-align: center; background: var(--bg);
-      display: flex; flex-direction: column; align-items: center;
-    }
-    .camera:active { border-color: var(--amber); background: var(--card-hi); }
-    .camera svg { width: 56px; height: 56px; fill: none; stroke: var(--amber); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; margin-bottom: .6rem; }
-    .camera b { font-size: 1.15rem; }
-    .camera span { font-size: 1rem; color: var(--muted); margin-top: 4px; }
-    #receiptImage { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
-    .pick { position: relative; align-self: center; display: inline-flex; align-items: center; }
-    .pick input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+    /* the camera and photo picker are opened by Scan and "Add Transaction"; they never show themselves */
+    .file-in { position: fixed; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 
-    /* contain, not cover: the whole receipt shows, so you can check it's readable before sending */
-    .preview { display: none; height: 260px; border-radius: .75rem; overflow: hidden; border: 1px solid var(--hair); background: var(--bg); }
-    .preview img { width: 100%; height: 100%; object-fit: contain; }
+    /* after a photo: a full-screen sheet with the photo, Notes and Save */
+    .sheet {
+      position: fixed; inset: 0; z-index: 8; background: var(--bg); display: flex; justify-content: center;
+      padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
+    }
+    .sheet-in { width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 1rem; }
+    /* contain, not cover: the whole receipt shows, so you can check it's readable before saving */
+    .preview { flex: 1; min-height: 180px; border-radius: .9rem; overflow: hidden; border: 1px solid var(--hair); background: var(--card); }
+    .preview img { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .sheet-acts { display: flex; gap: .75rem; }
+    .sheet-acts .mini { flex: 1; }
 
     .field { display: flex; flex-direction: column; gap: .45rem; }
     label { font-size: 1rem; font-weight: 600; color: var(--text); }
@@ -162,7 +162,7 @@
     .pin-error { color: var(--coral); font-size: 1rem; display: none; }
 
     .toast {
-      display: none; position: fixed; z-index: 6; bottom: calc(64px + 6.5rem + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+      display: none; position: fixed; z-index: 9; bottom: calc(64px + 6.5rem + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
       width: max-content; max-width: calc(100% - 2rem); text-align: center; background: var(--card-hi); color: var(--text);
       border: 2px solid var(--amber); padding: .85rem 1.25rem; border-radius: 1rem; font-weight: 600; font-size: 1rem;
       box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
@@ -223,7 +223,12 @@
 
     <section class="page" id="page-transactions" hidden>
       <h2>Transactions</h2>
-      <div class="card soon"><p><b>Coming soon</b>Everything from the last two weeks, with search and filters. Until then, your recent scans are on the Scan page.</p></div>
+      <p class="soon">Full transactions with search and filters are coming. For now, here's what was scanned on this device.</p>
+      <section class="card history" id="history">
+        <div class="h-head"><h2>Recent scans</h2><button type="button" class="mini" id="retryBtn" hidden>Send now</button></div>
+        <ul id="historyList"></ul>
+        <p class="h-empty" id="historyEmpty">Nothing scanned yet. Tap Scan to add a receipt.</p>
+      </section>
     </section>
 
     <section class="page" id="page-trips" hidden>
@@ -251,33 +256,27 @@
       </div>
     </section>
 
-    <section class="page" id="page-scan" hidden>
-    <form class="card" id="scanForm" style="display:none">
-      <div class="camera">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
-        <b id="cameraLabel">Tap to snap a receipt</b>
-        <span>Opens the camera</span>
-        <!-- capture="environment" opens the back camera on phones -->
-        <input type="file" id="receiptImage" accept="image/*" capture="environment" aria-label="Take a photo of the receipt">
-      </div>
-      <!-- a receipt already in the phone's photos (a screenshot, an earlier picture) -->
-      <span class="pick link">Or choose a photo you already took<input type="file" id="receiptPick" accept="image/*" aria-label="Choose a receipt photo"></span>
+  </div>
+
+  <!-- capture="environment" opens the back camera; the picker is for a receipt already saved (a screenshot, an earlier picture) -->
+  <input type="file" class="file-in" id="receiptImage" accept="image/*" capture="environment" tabindex="-1" aria-label="Take a photo of the receipt">
+  <input type="file" class="file-in" id="receiptPick" accept="image/*" tabindex="-1" aria-label="Choose a receipt photo">
+
+  <form class="sheet" id="scanForm" hidden aria-label="New receipt">
+    <div class="sheet-in">
       <div class="preview" id="preview"><img id="previewImg" alt="The receipt you picked"></div>
       <div class="field">
-        <label for="note">Note (optional)</label>
+        <label for="note">Notes</label>
         <textarea id="note" maxlength="200" placeholder="What it was for"></textarea>
       </div>
-      <button type="submit" class="btn" id="saveBtn">Send to Oscar</button>
-      <p class="help">Oscar reads it and adds it to your books. If anything looks off, you'll get an email with a link to fix it.</p>
-    </form>
-
-    <section class="card history" id="history">
-      <div class="h-head"><h2>Recent scans</h2><button type="button" class="mini" id="retryBtn" hidden>Send now</button></div>
-      <ul id="historyList"></ul>
-      <p class="h-empty" id="historyEmpty">Nothing sent yet.</p>
-    </section>
-    </section>
-  </div>
+      <button type="submit" class="btn" id="saveBtn">Save</button>
+      <p class="help">Oscar reads it and adds it to your books.</p>
+      <div class="sheet-acts">
+        <button type="button" class="mini" id="retakeBtn">Retake</button>
+        <button type="button" class="mini" id="cancelBtn">Cancel</button>
+      </div>
+    </div>
+  </form>
 
   <button type="button" class="ctx" id="ctxBtn" hidden></button>
 
@@ -476,11 +475,15 @@
       const f = input.files[0];
       if (!f) return;
       photo = f;
+      input.value = ''; // so picking the same file again still counts as a change
+      if ($('previewImg').src) URL.revokeObjectURL($('previewImg').src);
       $('previewImg').src = URL.createObjectURL(f);
-      $('preview').style.display = 'block';
-      $('cameraLabel').textContent = 'Retake photo';
       takenAt = new Date();
+      form.hidden = false; // the sheet: photo, Notes, Save
     }
+    function closeSheet() { form.hidden = true; photo = null; }
+    $('retakeBtn').addEventListener('click', () => camera.click());
+    $('cancelBtn').addEventListener('click', closeSheet);
     camera.addEventListener('change', () => usePhoto(camera));
     picker.addEventListener('change', () => usePhoto(picker));
     function resizeToBase64(file) {
@@ -512,14 +515,13 @@
         const scan = { id: newId(), at: takenAt.toISOString(), note: noteInput.value.trim(), image: await resizeToBase64(photo) };
         await DB.put(scan); // saved on the phone first, so nothing is lost if the signal drops
         setHistory(scan.id, { at: scan.at, note: scan.note, status: 'queued' });
-        form.reset(); photo = null; store.set(NOTE_KEY, null);
-        $('preview').style.display = 'none'; $('cameraLabel').textContent = 'Tap to snap a receipt';
+        form.reset(); store.set(NOTE_KEY, null); closeSheet();
         if (!navigator.onLine) toast('Saved here. It\'ll send once you have signal.');
         flush();
       } catch (err) {
         toast('Couldn\'t save that photo. Try taking it again.', true);
       } finally {
-        saveBtn.disabled = false; saveBtn.textContent = 'Send to Oscar';
+        saveBtn.disabled = false; saveBtn.textContent = 'Save';
       }
     });
 
@@ -528,18 +530,18 @@
       $('pinError').style.display = rejected ? 'block' : 'none';
       $('pinInput').value = '';
       $('pinCancel').hidden = !store.get(PIN_KEY); // a way back when changing a PIN that works
-      form.style.display = 'none'; $('history').style.display = 'none';
+      form.hidden = true; $('history').style.display = 'none';
       document.body.classList.add('nopin');
       $('pinCard').style.display = 'flex';
       $('pinInput').focus();
     }
     function showForm() {
       $('pinCard').style.display = 'none';
-      form.style.display = 'flex'; $('history').style.display = 'flex';
+      $('history').style.display = 'flex';
       document.body.classList.remove('nopin');
       $('customerName').textContent = store.get(CUSTOMER_KEY) || '';
       $('signedInTo').textContent = store.get(CUSTOMER_KEY) || 'your business';
-      go('scan');
+      go('dashboard');
     }
     $('pinSave').addEventListener('click', async () => {
       const pin = $('pinInput').value.trim();
@@ -563,16 +565,16 @@
     $('signOut').addEventListener('click', async () => {
       // waiting scans are sent with the PIN at send time, so signing out first could put them in someone else's books
       const waiting = (await DB.all()).length;
-      if (waiting) { toast(waiting + (waiting === 1 ? ' scan is' : ' scans are') + ' still waiting here. Send or remove ' + (waiting === 1 ? 'it' : 'them') + ' on the Scan page first.', true); return; }
+      if (waiting) { toast(waiting + (waiting === 1 ? ' scan is' : ' scans are') + ' still waiting here. Send or remove ' + (waiting === 1 ? 'it' : 'them') + ' on the Transactions page first.', true); return; }
       if (!confirm('Sign out of ' + (store.get(CUSTOMER_KEY) || 'Oscar') + ' on this device? You\'ll need your PIN to sign back in.')) return;
       store.set(PIN_KEY, null); store.set(CUSTOMER_KEY, null); store.set(HISTORY_KEY, null); store.set(NOTE_KEY, null);
       noteInput.value = ''; renderHistory(); showPin(false);
     });
 
     // ---------- pages ----------
-    // The button above Scan: what it says on each page. Scan and Settings have none.
+    // The button above Scan: what it says on each page. Settings has none.
     const CTX = { dashboard: 'Add Transaction', transactions: 'Add Transaction', trips: 'Add Trip', reports: 'Add Report' };
-    let page = 'scan';
+    let page = 'dashboard';
     function go(name) {
       page = name;
       document.querySelectorAll('.page').forEach((p) => { p.hidden = p.id !== 'page-' + name; });
@@ -583,11 +585,10 @@
       $('ctxBtn').hidden = !CTX[name]; $('ctxBtn').textContent = CTX[name] || '';
       window.scrollTo(0, 0);
     }
-    let lastPage = 'scan';
+    let lastPage = 'dashboard';
     document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => {
-      go(t.dataset.page);
-      // Scan starts scanning at once (the tap itself opens the camera, which browsers require)
-      if (t.dataset.page === 'scan') camera.click();
+      // Scan isn't a page: it opens the camera at once (the tap itself must open it, which browsers require)
+      if (t.dataset.page === 'scan') camera.click(); else go(t.dataset.page);
     }));
     $('settingsBtn').addEventListener('click', () => {
       if (page === 'settings') { go(lastPage); return; }
@@ -596,14 +597,14 @@
     $('settingsBack').addEventListener('click', () => go(lastPage));
     $('ctxBtn').addEventListener('click', () => {
       // shortcut: until Phase 2, "Add Transaction" means picking a receipt photo; Add Trip and Add Report come later
-      if (CTX[page] === 'Add Transaction') { go('scan'); picker.click(); }
+      if (CTX[page] === 'Add Transaction') picker.click();
       else toast((CTX[page] === 'Add Trip' ? 'Trips are' : 'Reports are') + ' coming soon.');
     });
 
     // ---------- light or dark (dark unless chosen) ----------
     function applyTheme(light) {
       if (light) document.documentElement.dataset.theme = 'light'; else delete document.documentElement.dataset.theme;
-      $('themeColor').content = light ? '#F4F6FA' : '#05080F';
+      $('themeColor').content = light ? '#EFE9DD' : '#05080F';
       $('themeSwitch').checked = light;
     }
     $('themeSwitch').addEventListener('change', () => {
