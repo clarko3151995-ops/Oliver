@@ -164,17 +164,22 @@
       setTimeout(tick, Math.max(0, 80 - (performance.now() - t0)));
     }
 
-    // The receipt is the biggest bright shape: blur, split light from dark, take the largest outline, fit 4 corners.
+    // The receipt is the biggest white shape: score each pixel for white (bright and colourless, so a light beige
+    // counter scores low), split high from low, take the largest outline, fit 4 corners.
     function findReceipt() {
-      const src = cv.imread(small), gray = new cv.Mat(), bin = new cv.Mat(), cs = new cv.MatVector(), hier = new cv.Mat();
-      const k = cv.Mat.ones(5, 5, cv.CV_8U);
+      const W = small.width, H = small.height, px = sctx.getImageData(0, 0, W, H).data;
+      const gray = new cv.Mat(H, W, cv.CV_8UC1), bin = new cv.Mat(), cs = new cv.MatVector(), hier = new cv.Mat();
+      const k = cv.Mat.ones(5, 5, cv.CV_8U), k3 = cv.Mat.ones(3, 3, cv.CV_8U), g = gray.data;
       try {
-        cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
+        for (let i = 0, j = 0; j < g.length; i += 4, j++) {
+          const r = px[i], gr = px[i + 1], b = px[i + 2], mn = Math.min(r, gr, b), mx = Math.max(r, gr, b);
+          g[j] = Math.max(0, mn - (mx - mn));
+        }
         cv.GaussianBlur(gray, gray, new cv.Size(5, 5), 0);
         cv.threshold(gray, bin, 0, 255, cv.THRESH_BINARY + cv.THRESH_OTSU);
-        cv.morphologyEx(bin, bin, cv.MORPH_CLOSE, k);
+        cv.morphologyEx(bin, bin, cv.MORPH_OPEN, k3);     // drop white specks in stone or wood
+        cv.morphologyEx(bin, bin, cv.MORPH_CLOSE, k);     // fill the gaps the print leaves
         cv.findContours(bin, cs, hier, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
-        const W = small.width, H = small.height;
         let best = -1, bestA = 0;
         for (let i = 0; i < cs.size(); i++) { const c = cs.get(i), a = cv.contourArea(c); c.delete(); if (a > bestA) { bestA = a; best = i; } }
         const frac = bestA / (W * H);
@@ -189,7 +194,7 @@
         const x0 = Math.min(...xs), x1 = Math.max(...xs);
         return { pts: order(pts), frac, x0, x1, width: (x1 - x0) / W,
           l: x0 <= m, r: x1 >= W - m, t: Math.min(...ys) <= m, b: Math.max(...ys) >= H - m };
-      } finally { src.delete(); gray.delete(); bin.delete(); cs.delete(); hier.delete(); k.delete(); }
+      } finally { gray.delete(); bin.delete(); cs.delete(); hier.delete(); k.delete(); k3.delete(); }
     }
 
     // top-left, top-right, bottom-right, bottom-left
