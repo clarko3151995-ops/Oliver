@@ -135,6 +135,9 @@
     .preview.big, .sheet.reading .preview { height: 66vh; }
     .preview.big { cursor: zoom-out; }
     .preview img { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .long { display: flex; flex-direction: column; gap: .75rem; }
+    .long p { color: var(--muted); }
+    body.dropping::after { content: ""; position: fixed; inset: .5rem; z-index: 20; border: 3px dashed var(--gold); border-radius: 1rem; pointer-events: none; }
     .sheet-acts { display: flex; gap: .75rem; }
     .sheet-acts .mini { flex: 1; }
     .reading { display: flex; align-items: center; justify-content: center; gap: .65rem; font-weight: 700; font-size: 1.1rem; min-height: 52px; }
@@ -303,13 +306,19 @@
 
   <!-- capture="environment" opens the back camera; the picker is for a receipt already saved (a screenshot, an earlier picture) -->
   <input type="file" class="file-in" id="receiptImage" accept="image/*" capture="environment" tabindex="-1" aria-label="Take a photo of the receipt">
-  <input type="file" class="file-in" id="receiptPick" accept="image/*" tabindex="-1" aria-label="Choose a receipt photo">
+  <input type="file" class="file-in" id="receiptPick" accept="image/*" multiple tabindex="-1" aria-label="Choose receipt photos">
 
   <!-- one sheet for a new scan ("Reading receipt", then edit), a receipt not saved yet, and one entered by hand -->
   <form class="sheet" id="scanForm" hidden aria-label="Receipt" novalidate>
     <div class="sheet-in">
       <h2 class="sheet-title" id="sheetTitle">Enter it by hand</h2>
       <div class="preview" id="preview" role="button" tabindex="0" aria-label="Make the receipt photo bigger or smaller"><img id="previewImg" alt="The receipt"></div>
+      <button type="button" class="mini" id="partBtn" hidden></button>
+      <div class="long" id="longBox" hidden>
+        <p id="longMsg" aria-live="polite"></p>
+        <button type="button" class="btn" id="longRead">Read it</button>
+        <button type="button" class="btn" id="longMore">Add the next part</button>
+      </div>
       <p class="reading" id="reading" role="status"><span class="spin" aria-hidden="true"></span>Reading receipt</p>
       <div class="edit" id="edit">
         <p class="why" id="why" hidden></p>
@@ -344,6 +353,7 @@
     <div class="chooser-in">
       <h2 id="chooserTitle">Add Transaction</h2>
       <button type="button" class="btn" id="choosePhoto">Photo of a receipt or invoice</button>
+      <button type="button" class="btn quiet" id="chooseLong">Long receipt (2 or 3 photos)</button>
       <button type="button" class="btn quiet" id="chooseHand">Enter it by hand</button>
       <button type="button" class="link" id="chooseCancel">Cancel</button>
     </div>
@@ -378,11 +388,13 @@
     const MAX_SIDE = 1600;      // longest edge in pixels after resizing
     const JPEG_QUALITY = 0.82;
     const RETRY_MS = 60000;     // while scans wait, try again every minute
+    const MAX_BULK = 20;        // photos picked or dropped at once (Clark, 2026-12-05)
+    const MAX_PARTS = 3;        // photos in one long receipt
 
     const $ = (id) => document.getElementById(id);
     const form = $('scanForm'), camera = $('receiptImage'), picker = $('receiptPick'), noteInput = $('note');
     let memory = {};
-    let cur = null; // the receipt open in the sheet: { id, kind: 'scan' | 'hand', image }
+    let cur = null; // the receipt open in the sheet: { id, kind: 'scan' | 'hand' | 'long', image, more: [part 2, part 3], show }
 
     // ---------- small storage (PIN, customer name, history, unsent note) ----------
     const store = {
@@ -490,12 +502,13 @@
     // Each receipt in the queue has a stage: 'read' (photo waiting for Oscar to read it), 'draft' (read, waiting for the
     // person: "Not saved yet"), 'save' (Saved here, waiting to go to Oscar). v9 scans have no stage and use the old 'scan'.
     const toSend = (s) => !s.failed && s.stage !== 'draft';
+    const moreParts = (s) => Object.fromEntries((s.more || []).map((m, i) => ['image' + (i + 2), m])); // a long receipt's parts 2 and 3
     function fieldsFor(s, pin) {
-      if (s.stage === 'read') return { action: 'read', pin, scan_id: s.id, image: s.image, mime_type: 'image/jpeg' };
+      if (s.stage === 'read') return Object.assign({ action: 'read', pin, scan_id: s.id, image: s.image, mime_type: 'image/jpeg' }, moreParts(s));
       if (s.stage === 'save') {
         const d = s.draft || {};
         return Object.assign({ action: 'save', pin, scan_id: s.id, mime_type: 'image/jpeg', model: d.model || '', subtotal: d.subtotal || 0,
-          unclear: JSON.stringify(d.unclear || []) }, s.edits, s.kind === 'hand' ? { kind: 'hand' } : {}, s.image ? { image: s.image } : {});
+          unclear: JSON.stringify(d.unclear || []) }, s.edits, s.kind === 'hand' ? { kind: 'hand' } : {}, s.image ? { image: s.image } : {}, moreParts(s));
       }
       return { action: 'scan', pin, scan_id: s.id, image: s.image, mime_type: 'image/jpeg', note: s.note };
     }
@@ -598,39 +611,114 @@
     }
 
     // ---------- a photo: saved here at once, then read by Oscar ----------
-    async function usePhoto(input) {
-      const f = input.files[0];
-      if (!f) return;
-      input.value = ''; // so picking the same file again still counts as a change
+    async function usePhoto(files) {
+      if (!files.length) return;
+      if (cur && !form.hidden && (cur.kind === 'hand' || cur.kind === 'long')) {
+        // "Add a photo" on a hand entry, or the next part of a long receipt
+        let image;
+        try { image = await resizeToBase64(files[0]); } catch (e) { toast('Couldn\'t open that photo. Try taking it again.', true); return; }
+        if (cur.kind === 'hand') cur.image = image;
+        else if (!cur.image) cur.image = image;
+        else if (cur.more.length < MAX_PARTS - 1) cur.more.push(image);
+        cur.show = cur.more.length;
+        sheetMode(cur.kind);
+        return;
+      }
+      if (files.length > 1) { addMany(files); return; }
       let image;
-      try { image = await resizeToBase64(f); } catch (e) { toast('Couldn\'t open that photo. Try taking it again.', true); return; }
-      if (cur && cur.kind === 'hand' && !form.hidden) { cur.image = image; sheetMode('hand'); return; } // "Add a photo" on a hand entry
+      try { image = await resizeToBase64(files[0]); } catch (e) { toast('Couldn\'t open that photo. Try taking it again.', true); return; }
+      readNew(image, []);
+    }
+    // one receipt (one photo, or a long receipt's parts): saved here, then "Reading receipt" on screen
+    async function readNew(image, more) {
       const s = { id: newId(), at: new Date().toISOString(), image, stage: 'read' };
+      if (more.length) s.more = more;
       await DB.put(s); // saved on the device first, so nothing is lost if the signal drops
       setHistory(s.id, { at: s.at, status: 'queued' });
-      cur = { id: s.id, kind: 'scan', image };
+      cur = { id: s.id, kind: 'scan', image, more, show: 0 };
       sheetMode('reading');
       if (!navigator.onLine) { closeSheet(); toast('Saved here. Oscar reads it once you have signal, then it waits on Transactions for you to Save.'); return; }
       flush();
     }
-    camera.addEventListener('change', () => usePhoto(camera));
-    picker.addEventListener('change', () => usePhoto(picker));
+    // several photos at once: each its own receipt, read in turn, each waiting on Transactions as "Not saved yet"
+    async function addMany(files) {
+      const pics = files.filter((f) => /^image\//.test(f.type));
+      let n = 0;
+      for (const f of pics.slice(0, MAX_BULK)) {
+        let image;
+        try { image = await resizeToBase64(f); } catch (e) { continue; }
+        const s = { id: newId(), at: new Date().toISOString(), image, stage: 'read' };
+        await DB.put(s);
+        setHistory(s.id, { at: s.at, status: 'queued' });
+        n++;
+      }
+      const left = files.length - n;
+      const out = left ? ' ' + left + (left === 1 ? ' file was' : ' files were') + ' left out (photos only, ' + MAX_BULK + ' at a time).' : '';
+      if (!n) { toast('Nothing added.' + out, true); return; }
+      toast((n === 1 ? 'One receipt' : n + ' receipts') + ' saved here. Oscar reads them, then each waits on Transactions for you to Save.' + out, !!left);
+      flush();
+    }
+    function fromInput(input) { const files = [...input.files]; input.value = ''; usePhoto(files); } // value cleared so the same file counts again
+    camera.addEventListener('change', () => fromInput(camera));
+    picker.addEventListener('change', () => fromInput(picker));
+
+    // drag photos onto the app (a wide screen): the same as picking them
+    const dragsFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes('Files') && !document.body.classList.contains('nopin') && form.hidden;
+    document.addEventListener('dragover', (e) => { if (!dragsFiles(e)) return; e.preventDefault(); document.body.classList.add('dropping'); });
+    document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('dropping'); });
+    document.addEventListener('drop', (e) => {
+      document.body.classList.remove('dropping');
+      if (!dragsFiles(e)) return;
+      e.preventDefault();
+      chooser(false);
+      usePhoto([...e.dataTransfer.files]);
+    });
 
     // ---------- the sheet ----------
-    function sheetMode(mode) { // 'reading', 'edit' (a scan) or 'hand'
-      const hand = mode === 'hand';
-      $('previewImg').src = cur.image ? 'data:image/jpeg;base64,' + cur.image : '';
-      $('preview').hidden = !cur.image; $('preview').classList.remove('big');
+    function showPart() {
+      const parts = cur.image ? [cur.image].concat(cur.more || []) : [];
+      const i = Math.min(cur.show || 0, Math.max(parts.length - 1, 0));
+      $('previewImg').src = parts.length ? 'data:image/jpeg;base64,' + parts[i] : '';
+      $('preview').hidden = !parts.length;
+      $('partBtn').hidden = parts.length < 2;
+      $('partBtn').textContent = 'Photo ' + (i + 1) + ' of ' + parts.length + ' · show the next';
+      return parts.length;
+    }
+    function sheetMode(mode) { // 'reading', 'edit' (a scan), 'hand' or 'long' (taking a long receipt's parts)
+      const hand = mode === 'hand', long = mode === 'long';
+      const n = showPart();
+      $('preview').classList.remove('big');
       form.classList.toggle('reading', mode === 'reading');
       $('reading').hidden = mode !== 'reading';
-      $('edit').hidden = mode === 'reading';
-      $('linesBox').hidden = hand; $('catField').hidden = !hand; $('sheetTitle').hidden = !hand;
+      $('edit').hidden = mode === 'reading' || long;
+      $('longBox').hidden = !long;
+      if (long) {
+        $('longMsg').textContent = [
+          'Start at the top of the receipt.',
+          'Now move down the receipt and take the next part. Let it overlap the last photo a little.',
+          'Add one more part, or Read it if that\'s the whole receipt.',
+          'That\'s ' + MAX_PARTS + ' parts. Read it.'][n];
+        $('longRead').hidden = n < 2;
+        $('longMore').hidden = n >= MAX_PARTS;
+        $('longMore').textContent = n ? 'Add the next part' : 'Take the first part';
+        $('longMore').classList.toggle('quiet', n >= 2);
+      }
+      $('linesBox').hidden = hand; $('catField').hidden = !hand;
+      $('sheetTitle').hidden = !hand && !long; $('sheetTitle').textContent = long ? 'Long receipt' : 'Enter it by hand';
       $('addPhoto').hidden = !hand || !!cur.image;
-      $('laterBtn').hidden = hand;
-      $('deleteBtn').textContent = hand ? 'Cancel' : 'Delete';
+      $('laterBtn').hidden = hand || long;
+      $('deleteBtn').textContent = hand || long ? 'Cancel' : 'Delete';
       form.hidden = false;
       form.scrollTop = 0;
     }
+    function startLong() {
+      cur = { id: '', kind: 'long', image: '', more: [], show: 0 };
+      sheetMode('long');
+      camera.click();
+    }
+    $('longMore').addEventListener('click', () => camera.click());
+    $('longRead').addEventListener('click', () => readNew(cur.image, cur.more));
+    $('partBtn').addEventListener('click', () => { cur.show = ((cur.show || 0) + 1) % (1 + cur.more.length); showPart(); });
     function closeSheet() { form.hidden = true; cur = null; }
     const cats = () => { try { return JSON.parse(store.get(CATS_KEY) || '[]'); } catch (e) { return []; } };
     let categories = [];
@@ -652,7 +740,7 @@
       updateSum();
     }
     function openDraft(s) {
-      cur = { id: s.id, kind: s.kind === 'hand' ? 'hand' : 'scan', image: s.image || '' };
+      cur = { id: s.id, kind: s.kind === 'hand' ? 'hand' : 'scan', image: s.image || '', more: s.more || [], show: 0 };
       fill(s.draft || {}, s.note);
       sheetMode(cur.kind === 'hand' ? 'hand' : 'edit');
       if (!(Number(s.draft && s.draft.total) > 0)) $('total').focus();
@@ -668,7 +756,7 @@
       return true;
     }
     function startHand() {
-      cur = { id: '', kind: 'hand', image: '' };
+      cur = { id: '', kind: 'hand', image: '', more: [], show: 0 };
       const t = new Date();
       fill({ date: t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'), items: [] }, '');
       sheetMode('hand');
@@ -833,6 +921,7 @@
     // ---------- Add Transaction: a photo, or by hand ----------
     function chooser(open) { $('chooser').hidden = !open; if (open) $('choosePhoto').focus(); }
     $('choosePhoto').addEventListener('click', () => { chooser(false); picker.click(); });
+    $('chooseLong').addEventListener('click', () => { chooser(false); startLong(); });
     $('chooseHand').addEventListener('click', () => { chooser(false); startHand(); });
     $('chooseCancel').addEventListener('click', () => chooser(false));
     $('chooser').addEventListener('click', (e) => { if (e.target === $('chooser')) chooser(false); });
