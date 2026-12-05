@@ -124,26 +124,62 @@
     /* the camera and photo picker are opened by Scan and "Add Transaction"; they never show themselves */
     .file-in { position: fixed; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 
-    /* after a photo: a full-screen sheet with the photo, Notes and Save */
+    /* after a photo: a full-screen sheet, "Reading receipt", then the edit screen and Save */
     .sheet {
-      position: fixed; inset: 0; z-index: 8; background: var(--bg); display: flex; justify-content: center;
+      position: fixed; inset: 0; z-index: 8; background: var(--bg); display: flex; justify-content: center; overflow-y: auto;
       padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
     }
-    .sheet-in { width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 1rem; }
-    /* contain, not cover: the whole receipt shows, so you can check it's readable before saving */
-    .preview { flex: 1; min-height: 180px; border-radius: .9rem; overflow: hidden; border: 1px solid var(--hair); background: var(--card); }
+    .sheet-in { width: 100%; max-width: 520px; display: flex; flex-direction: column; gap: 1rem; height: max-content; }
+    /* contain, not cover: the whole receipt shows; tap it to make it bigger */
+    .preview { flex: none; height: 34vh; min-height: 160px; border-radius: .9rem; overflow: hidden; border: 1px solid var(--hair); background: var(--card); cursor: zoom-in; }
+    .preview.big, .sheet.reading .preview { height: 66vh; }
+    .preview.big { cursor: zoom-out; }
     .preview img { width: 100%; height: 100%; object-fit: contain; display: block; }
     .sheet-acts { display: flex; gap: .75rem; }
     .sheet-acts .mini { flex: 1; }
+    .reading { display: flex; align-items: center; justify-content: center; gap: .65rem; font-weight: 700; font-size: 1.1rem; min-height: 52px; }
+    .spin { width: 22px; height: 22px; border-radius: 50%; border: 3px solid var(--hair); border-top-color: var(--amber); animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .spin { animation: none; border-color: var(--amber); } }
+    .edit { display: flex; flex-direction: column; gap: 1rem; }
+    .sheet-title { font-size: 1.15rem; font-weight: 700; }
+    .why { color: var(--coral); font-weight: 600; background: var(--coral-tint); border-radius: .8rem; padding: .75rem 1rem; }
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+    /* the line editor, as on the fix page */
+    .lines { list-style: none; display: flex; flex-direction: column; gap: .7rem; }
+    .lines li { display: grid; grid-template-columns: 4rem 1fr 2.75rem; grid-template-areas: "name name del" "qty amt amt" "cat cat cat" "lt lt lt"; gap: .4rem .5rem; padding: .75rem; border: 1px solid var(--hair); border-radius: .8rem; background: var(--card); }
+    .lines .name { grid-area: name; }
+    .lines .qty { grid-area: qty; text-align: center; }
+    .lines .amt { grid-area: amt; text-align: right; font-variant-numeric: tabular-nums; }
+    .lines select { grid-area: cat; }
+    .lines .lt { grid-area: lt; font-size: .95rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .lines .lt:empty { display: none; }
+    .lines .lt b { color: var(--text); font-weight: 600; }
+    .lines .del { grid-area: del; width: 2.75rem; height: 48px; background: transparent; border: 1px solid var(--hair); border-radius: .6rem; color: var(--muted); font-size: 1.3rem; cursor: pointer; }
+    .lines .del:hover { color: var(--coral); border-color: var(--coral); }
+    .head { display: grid; grid-template-columns: 4rem 1fr; gap: .5rem; padding: 0 .75rem .4rem; font-size: .95rem; font-weight: 600; color: var(--muted); }
+    .head span:first-child { text-align: center; } .head span:nth-child(2) { text-align: right; }
+    .sum { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; font-size: 1.05rem; margin-top: .7rem; }
+    .sum.off { color: var(--coral); font-weight: 600; }
+    .add { width: 100%; margin-top: .7rem; background: transparent; border: 2px dashed var(--amber); color: var(--accent-text); border-radius: .8rem; padding: .75rem; min-height: 48px; font: inherit; font-weight: 700; cursor: pointer; }
+    .msg.error { color: var(--coral); font-weight: 600; }
+    .missing { border: 2px solid var(--coral) !important; background: var(--coral-tint) !important; }
+    .add:focus-visible, .del:focus-visible, .preview:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+
+    /* "Add Transaction": a photo, or typed in by hand */
+    .chooser { position: fixed; inset: 0; z-index: 8; background: rgba(5, 8, 15, .6); display: flex; align-items: flex-end; justify-content: center; }
+    .chooser-in { width: 100%; max-width: 520px; background: var(--card); border-radius: 1.25rem 1.25rem 0 0; display: flex; flex-direction: column; gap: .75rem; padding: 1.25rem 1rem calc(1rem + env(safe-area-inset-bottom)); }
+    .chooser h2 { font-size: 1.15rem; }
 
     .field { display: flex; flex-direction: column; gap: .45rem; }
     label { font-size: 1rem; font-weight: 600; color: var(--text); }
-    input[type="password"], input[type="text"], textarea {
+    input[type="password"], input[type="text"], input[type="date"], textarea, select {
       background: var(--bg); border: 1px solid var(--hair); border-radius: .65rem;
-      color: var(--text); padding: .8rem 1rem; font-size: 1.05rem; outline: none; width: 100%; font-family: inherit;
+      color: var(--text); padding: .8rem 1rem; font-size: 1.05rem; outline: none; width: 100%; min-width: 0; min-height: 48px; font-family: inherit;
     }
+    .lines input, .lines select { padding: .7rem .75rem; }
     ::placeholder { color: var(--muted); opacity: 1; }
-    input:focus, textarea:focus { border-color: var(--amber); }
+    input:focus, textarea:focus, select:focus { border-color: var(--amber); }
     textarea { resize: none; height: 72px; }
 
     .btn {
@@ -153,6 +189,8 @@
     .btn:hover { background: var(--amber-hover); }
     .btn:active { transform: scale(.98); background: var(--amber-hover); }
     .btn:disabled { opacity: .6; cursor: wait; }
+    .btn.quiet { background: transparent; color: var(--text); border: 1px solid var(--hair); }
+    .btn.quiet:hover, .btn.quiet:active { background: var(--card-hi); }
     .btn:focus-visible, .link:focus-visible, .mini:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
     .link { background: none; border: none; color: var(--gold); font-size: 1rem; font-weight: 600; cursor: pointer; align-self: center; font-family: inherit; text-decoration: underline; text-underline-offset: 3px; min-height: 44px; padding: 0 .75rem; }
     .help { color: var(--muted); font-size: .95rem; text-align: center; }
@@ -181,6 +219,8 @@
     .h-status { flex: none; font-weight: 700; font-size: .9rem; padding: 2px 10px; border-radius: 99px; background: var(--tint); color: var(--accent-text); }
     .h-status.queued, .h-status.duplicate, .h-status.sending { background: var(--card-hi); color: var(--muted); }
     .h-status.review, .h-status.failed { background: var(--coral-tint); color: var(--coral); }
+    .h-status.reading { background: var(--card-hi); color: var(--muted); }
+    .h-status.draft { background: var(--amber); color: var(--on-amber); }
     .h-actions { display: flex; gap: .5rem; }
     .mini { background: var(--card-hi); color: var(--text); border: 1px solid var(--hair); border-radius: .6rem; font: inherit; font-weight: 600; font-size: .95rem; padding: 0 1rem; min-height: 44px; cursor: pointer; }
     .h-empty { color: var(--muted); }
@@ -250,9 +290,12 @@
         <div class="set-row"><span>Signed in to <b id="signedInTo"></b></span><button type="button" class="mini" id="signOut">Sign out</button></div>
       </div>
       <h2>Business settings</h2>
+      <div class="card">
+        <div class="set-row"><span>Scans this month</span><b id="scanCount">–</b></div>
+      </div>
       <div class="card soon">
         <p><b>Coming soon</b></p>
-        <ul class="soon-list"><li>Business name and logo</li><li>Categories and payment methods</li><li>Clients, users and permissions</li><li>Budget</li><li>Contractors and 1099s</li><li>Scans used this month</li></ul>
+        <ul class="soon-list"><li>Business name and logo</li><li>Categories and payment methods</li><li>Clients, users and permissions</li><li>Budget</li><li>Contractors and 1099s</li></ul>
       </div>
     </section>
 
@@ -262,21 +305,49 @@
   <input type="file" class="file-in" id="receiptImage" accept="image/*" capture="environment" tabindex="-1" aria-label="Take a photo of the receipt">
   <input type="file" class="file-in" id="receiptPick" accept="image/*" tabindex="-1" aria-label="Choose a receipt photo">
 
-  <form class="sheet" id="scanForm" hidden aria-label="New receipt">
+  <!-- one sheet for a new scan ("Reading receipt", then edit), a receipt not saved yet, and one entered by hand -->
+  <form class="sheet" id="scanForm" hidden aria-label="Receipt" novalidate>
     <div class="sheet-in">
-      <div class="preview" id="preview"><img id="previewImg" alt="The receipt you picked"></div>
-      <div class="field">
-        <label for="note">Notes</label>
-        <textarea id="note" maxlength="200" placeholder="What it was for"></textarea>
+      <h2 class="sheet-title" id="sheetTitle">Enter it by hand</h2>
+      <div class="preview" id="preview" role="button" tabindex="0" aria-label="Make the receipt photo bigger or smaller"><img id="previewImg" alt="The receipt"></div>
+      <p class="reading" id="reading" role="status"><span class="spin" aria-hidden="true"></span>Reading receipt</p>
+      <div class="edit" id="edit">
+        <p class="why" id="why" hidden></p>
+        <div class="field"><label for="vendor">Store</label><input type="text" id="vendor" maxlength="120" autocomplete="off"></div>
+        <div class="row2">
+          <div class="field"><label for="date">Date</label><input type="date" id="date"></div>
+          <div class="field"><label for="total">Total</label><input type="text" id="total" inputmode="decimal" autocomplete="off" placeholder="0.00"></div>
+        </div>
+        <div class="field" id="catField"><label for="category">Category</label><select id="category"></select></div>
+        <div id="linesBox">
+          <div class="head" aria-hidden="true"><span>Qty</span><span>Price each</span></div>
+          <ul class="lines" id="lines"></ul>
+          <button type="button" class="add" id="addLine">+ Add a line</button>
+          <p class="sum" id="sum" aria-live="polite"></p>
+        </div>
+        <button type="button" class="mini" id="addPhoto">Add a photo</button>
+        <div class="field">
+          <label for="note">Notes</label>
+          <textarea id="note" maxlength="200" placeholder="What it was for"></textarea>
+        </div>
+        <p class="msg error" id="formMsg" hidden role="alert"></p>
+        <button type="submit" class="btn" id="saveBtn">Save</button>
       </div>
-      <button type="submit" class="btn" id="saveBtn">Save</button>
-      <p class="help">Oscar reads it and adds it to your books.</p>
       <div class="sheet-acts">
-        <button type="button" class="mini" id="retakeBtn">Retake</button>
-        <button type="button" class="mini" id="cancelBtn">Cancel</button>
+        <button type="button" class="mini" id="laterBtn">Not now</button>
+        <button type="button" class="mini" id="deleteBtn">Delete</button>
       </div>
     </div>
   </form>
+
+  <div class="chooser" id="chooser" hidden role="dialog" aria-modal="true" aria-labelledby="chooserTitle">
+    <div class="chooser-in">
+      <h2 id="chooserTitle">Add Transaction</h2>
+      <button type="button" class="btn" id="choosePhoto">Photo of a receipt or invoice</button>
+      <button type="button" class="btn quiet" id="chooseHand">Enter it by hand</button>
+      <button type="button" class="link" id="chooseCancel">Cancel</button>
+    </div>
+  </div>
 
   <button type="button" class="ctx" id="ctxBtn" hidden></button>
 
@@ -299,16 +370,19 @@
     const PIN_KEY = 'oscarPin';
     const CUSTOMER_KEY = 'oscarCustomer';
     const HISTORY_KEY = 'oscarHistory';
-    const NOTE_KEY = 'oscarNoteDraft';
-    const HISTORY_MAX = 12;
+    const NOTE_KEY = 'oscarNoteDraft';  // v9 and older kept a half-typed note here; only cleared now
+    const CATS_KEY = 'oscarCategories'; // the business's categories, so a receipt can be edited with no signal
+    const SCANS_KEY = 'oscarScans';     // { used, allowance } this month, from Oscar
+    const TAX = 'Tax';
+    const HISTORY_MAX = 20;
     const MAX_SIDE = 1600;      // longest edge in pixels after resizing
     const JPEG_QUALITY = 0.82;
     const RETRY_MS = 60000;     // while scans wait, try again every minute
 
     const $ = (id) => document.getElementById(id);
-    const form = $('scanForm'), camera = $('receiptImage'), picker = $('receiptPick'), noteInput = $('note'), saveBtn = $('saveBtn');
+    const form = $('scanForm'), camera = $('receiptImage'), picker = $('receiptPick'), noteInput = $('note');
     let memory = {};
-    let photo = null; // the file from the camera or the photo picker
+    let cur = null; // the receipt open in the sheet: { id, kind: 'scan' | 'hand', image }
 
     // ---------- small storage (PIN, customer name, history, unsent note) ----------
     const store = {
@@ -342,17 +416,22 @@
 
     // ---------- what Oscar said, in plain words ----------
     // Oscar answers like "Posted 4 items, Harbor Hardware 2026-11-16 $50.35 (Claude)" or "Quarantined: Total is missing or zero".
+    // v11 answers a Save with "Saved: Harbor Hardware $50.35 is in the books."
     function readOut(msg) {
-      const m = /^Posted [^,]*, (.+) \d{4}-\d{2}-\d{2} \$(-?[\d.,]+)/.exec(String(msg || ''));
+      const m = /^Posted [^,]*, (.+) \d{4}-\d{2}-\d{2} \$(-?[\d.,]+)/.exec(String(msg || '')) || /^Saved: (.+) \$(-?[\d.,]+) is in/.exec(String(msg || ''));
       return m ? m[1] + ' · $' + m[2] : '';
     }
+    const money = (n) => (n < 0 ? '−$' : '$') + Math.abs(n).toFixed(2);
+    // "12.5", "$12.50", "-1.13", "−1.13" -> number; '' or junk -> NaN
+    const num = (s) => { const t = String(s).replace(/[$,\s]/g, '').replace('−', '-'); return !/^-?(\d+\.?\d*|\.\d+)$/.test(t) ? NaN : Math.round(parseFloat(t) * 100) / 100; };
+    const draftLine = (d) => (d.vendor || 'Receipt') + (d.total > 0 ? ' · ' + money(d.total) : '');
     function heldWhy(msg) {
       const m = /^(?:Quarantined|Unreadable|Held)[^:]*:\s*(.+)$/i.exec(String(msg || ''));
       return m ? m[1] : '';
     }
 
     // ---------- history (newest first, on this phone only) ----------
-    const LABELS = { queued: 'Waiting', sending: 'Sending…', posted: '✓ In the books', duplicate: 'Already had it', review: 'Needs a look', fixed: '✓ Fixed', already: '✓ In the books', failed: 'Not sent' };
+    const LABELS = { queued: 'Waiting', sending: 'Sending…', reading: 'Reading…', draft: 'Not saved yet', posted: '✓ In the books', duplicate: 'Already had it', review: 'Needs a look', fixed: '✓ Fixed', already: '✓ In the books', failed: 'Not sent' };
     function history() { try { return JSON.parse(store.get(HISTORY_KEY) || '[]'); } catch (e) { return []; } }
     function setHistory(id, patch) {
       let list = history();
@@ -374,11 +453,19 @@
         const s = document.createElement('span'); s.className = 'h-status ' + h.status; s.textContent = LABELS[h.status] || h.status;
         row.append(n, s); li.append(row);
         // what Oscar recorded, so a misread total gets caught right away
-        const what = h.status === 'posted' || h.status === 'already' || h.status === 'fixed' ? readOut(h.detail) : '';
+        const what = h.status === 'posted' || h.status === 'already' || h.status === 'fixed' ? readOut(h.detail) : h.status === 'draft' ? h.what : '';
         if (what) { const w = document.createElement('span'); w.className = 'h-what'; w.textContent = what; li.append(w); }
         // why it's held or not sent, written out (phones never show hover text)
-        const why = h.status === 'review' ? heldWhy(h.detail) : h.status === 'failed' ? h.detail : '';
+        const why = h.status === 'review' ? heldWhy(h.detail) : h.status === 'failed' || h.status === 'draft' ? h.detail : '';
         if (why) { const w = document.createElement('span'); w.className = 'h-detail'; w.textContent = why; li.append(w); }
+        if (h.status === 'draft') {
+          const acts = document.createElement('div'); acts.className = 'h-actions';
+          const open = document.createElement('button'); open.type = 'button'; open.className = 'mini'; open.textContent = 'Open';
+          open.addEventListener('click', () => openSaved(h.id));
+          const rm = document.createElement('button'); rm.type = 'button'; rm.className = 'mini'; rm.textContent = 'Delete';
+          rm.addEventListener('click', () => deleteOne(h.id));
+          acts.append(open, rm); li.append(acts);
+        }
         if (h.status === 'failed') {
           const acts = document.createElement('div'); acts.className = 'h-actions';
           const again = document.createElement('button'); again.type = 'button'; again.className = 'mini'; again.textContent = 'Try again';
@@ -400,22 +487,62 @@
       return res.json();
     }
 
+    // Each receipt in the queue has a stage: 'read' (photo waiting for Oscar to read it), 'draft' (read, waiting for the
+    // person: "Not saved yet"), 'save' (Saved here, waiting to go to Oscar). v9 scans have no stage and use the old 'scan'.
+    const toSend = (s) => !s.failed && s.stage !== 'draft';
+    function fieldsFor(s, pin) {
+      if (s.stage === 'read') return { action: 'read', pin, scan_id: s.id, image: s.image, mime_type: 'image/jpeg' };
+      if (s.stage === 'save') {
+        const d = s.draft || {};
+        return Object.assign({ action: 'save', pin, scan_id: s.id, mime_type: 'image/jpeg', model: d.model || '', subtotal: d.subtotal || 0,
+          unclear: JSON.stringify(d.unclear || []) }, s.edits, s.kind === 'hand' ? { kind: 'hand' } : {}, s.image ? { image: s.image } : {});
+      }
+      return { action: 'scan', pin, scan_id: s.id, image: s.image, mime_type: 'image/jpeg', note: s.note };
+    }
+    function remember(r) {
+      if (r.scans) store.set(SCANS_KEY, JSON.stringify(r.scans));
+      if (Array.isArray(r.categories) && r.categories.length) store.set(CATS_KEY, JSON.stringify(r.categories));
+    }
+
     let sending = false;
     async function flush() {
-      if (sending || !navigator.onLine || !store.get(PIN_KEY) || ENDPOINT.indexOf('https://') !== 0) return;
-      sending = true;
+      if (!navigator.onLine || !store.get(PIN_KEY) || ENDPOINT.indexOf('https://') !== 0) return;
+      if (sending) { flush.again = true; return; } // a photo taken mid-send is read right after, not a minute later
+      sending = true; flush.again = false;
       try {
         // a scan Oscar turned down waits for "Try again" instead of being sent over and over
-        const waiting = (await DB.all()).filter((s) => !s.failed).sort((a, b) => a.at.localeCompare(b.at));
+        const waiting = (await DB.all()).filter(toSend).sort((a, b) => a.at.localeCompare(b.at));
         for (const s of waiting) {
-          setHistory(s.id, { status: 'sending', at: s.at, note: s.note });
+          setHistory(s.id, { status: s.stage === 'read' ? 'reading' : 'sending', at: s.at, note: s.note });
           let r;
           try {
-            r = await call({ action: 'scan', pin: store.get(PIN_KEY), scan_id: s.id, image: s.image, mime_type: 'image/jpeg', note: s.note });
+            r = await call(fieldsFor(s, store.get(PIN_KEY)));
           } catch (e) {
             setHistory(s.id, { status: 'queued' }); break; // offline or Oscar unreachable: try later
           }
           if (r.pin === false) { setHistory(s.id, { status: 'queued' }); store.set(PIN_KEY, null); showPin(true); break; }
+          if (!(await DB.get(s.id))) { dropHistory(s.id); continue; } // deleted while Oscar was working on it
+          if (r.ok && r.status === 'draft') {
+            // read: it waits for the person, on screen if they're still looking at it, else as "Not saved yet"
+            remember(r);
+            s.stage = 'draft'; s.draft = r; await DB.put(s);
+            setHistory(s.id, { status: 'draft', what: draftLine(r), detail: '' });
+            if (cur && cur.id === s.id && !form.hidden && !$('reading').hidden) openDraft(s);
+            else toast('Read: ' + draftLine(r) + '. Open it on Transactions to check it and Save.');
+            continue;
+          }
+          if (r.ok && r.done === false) {
+            // Save turned down (a duplicate, say): back to "Not saved yet" with the person's edits and the reason on top
+            s.stage = 'draft'; s.draft = Object.assign({}, s.draft, editsAsDraft(s), { reasons: [r.message] }); delete s.edits;
+            await DB.put(s);
+            setHistory(s.id, { status: 'draft', what: draftLine(s.draft), detail: r.message });
+            toast('Not saved: ' + r.message, true);
+            continue;
+          }
+          // any other answer while "Reading receipt" is on screen: close it; the toast and Transactions say what happened
+          const watching = cur && cur.id === s.id && !form.hidden;
+          if (watching) closeSheet();
+          if (watching && r.retry) toast((r.error || 'Oscar couldn\'t read it just yet.') + ' It\'s on Transactions.', true);
           if (r.ok) {
             await DB.del(s.id);
             const st = r.status === 'quarantined' || r.status === 'unreadable' ? 'review' : r.status;
@@ -441,10 +568,11 @@
         }
       } finally {
         sending = false;
-        const left = (await DB.all()).filter((s) => !s.failed).length;
+        const left = (await DB.all()).filter(toSend).length;
         $('retryBtn').hidden = !left;
         clearTimeout(flush.t);
-        if (left) flush.t = setTimeout(flush, RETRY_MS);
+        if (flush.again) flush.t = setTimeout(flush, 0);
+        else if (left) flush.t = setTimeout(flush, RETRY_MS);
       }
     }
     async function retryOne(id) {
@@ -469,23 +597,202 @@
       finally { refreshing = false; }
     }
 
-    // ---------- photo: preview and resize ----------
-    let takenAt = new Date();
-    function usePhoto(input) {
+    // ---------- a photo: saved here at once, then read by Oscar ----------
+    async function usePhoto(input) {
       const f = input.files[0];
       if (!f) return;
-      photo = f;
       input.value = ''; // so picking the same file again still counts as a change
-      if ($('previewImg').src) URL.revokeObjectURL($('previewImg').src);
-      $('previewImg').src = URL.createObjectURL(f);
-      takenAt = new Date();
-      form.hidden = false; // the sheet: photo, Notes, Save
+      let image;
+      try { image = await resizeToBase64(f); } catch (e) { toast('Couldn\'t open that photo. Try taking it again.', true); return; }
+      if (cur && cur.kind === 'hand' && !form.hidden) { cur.image = image; sheetMode('hand'); return; } // "Add a photo" on a hand entry
+      const s = { id: newId(), at: new Date().toISOString(), image, stage: 'read' };
+      await DB.put(s); // saved on the device first, so nothing is lost if the signal drops
+      setHistory(s.id, { at: s.at, status: 'queued' });
+      cur = { id: s.id, kind: 'scan', image };
+      sheetMode('reading');
+      if (!navigator.onLine) { closeSheet(); toast('Saved here. Oscar reads it once you have signal, then it waits on Transactions for you to Save.'); return; }
+      flush();
     }
-    function closeSheet() { form.hidden = true; photo = null; }
-    $('retakeBtn').addEventListener('click', () => camera.click());
-    $('cancelBtn').addEventListener('click', closeSheet);
     camera.addEventListener('change', () => usePhoto(camera));
     picker.addEventListener('change', () => usePhoto(picker));
+
+    // ---------- the sheet ----------
+    function sheetMode(mode) { // 'reading', 'edit' (a scan) or 'hand'
+      const hand = mode === 'hand';
+      $('previewImg').src = cur.image ? 'data:image/jpeg;base64,' + cur.image : '';
+      $('preview').hidden = !cur.image; $('preview').classList.remove('big');
+      form.classList.toggle('reading', mode === 'reading');
+      $('reading').hidden = mode !== 'reading';
+      $('edit').hidden = mode === 'reading';
+      $('linesBox').hidden = hand; $('catField').hidden = !hand; $('sheetTitle').hidden = !hand;
+      $('addPhoto').hidden = !hand || !!cur.image;
+      $('laterBtn').hidden = hand;
+      $('deleteBtn').textContent = hand ? 'Cancel' : 'Delete';
+      form.hidden = false;
+      form.scrollTop = 0;
+    }
+    function closeSheet() { form.hidden = true; cur = null; }
+    const cats = () => { try { return JSON.parse(store.get(CATS_KEY) || '[]'); } catch (e) { return []; } };
+    let categories = [];
+
+    function fill(d, note) {
+      categories = d.categories && d.categories.length ? d.categories : cats();
+      $('why').textContent = (d.reasons || []).join('; '); $('why').hidden = !(d.reasons || []).length;
+      $('vendor').value = d.vendor || '';
+      $('date').value = d.date || '';
+      $('total').value = d.total > 0 ? Number(d.total).toFixed(2) : '';
+      const sel = $('category'); sel.textContent = '';
+      sel.append(new Option('Choose a category…', ''));
+      categories.forEach((c) => sel.append(new Option(c, c, false, c === d.category)));
+      $('lines').textContent = '';
+      (d.items || []).forEach(addLine);
+      if (!(d.items || []).length) addLine();
+      noteInput.value = note || '';
+      form.querySelectorAll('.missing').forEach(unflag);
+      updateSum();
+    }
+    function openDraft(s) {
+      cur = { id: s.id, kind: s.kind === 'hand' ? 'hand' : 'scan', image: s.image || '' };
+      fill(s.draft || {}, s.note);
+      sheetMode(cur.kind === 'hand' ? 'hand' : 'edit');
+      if (!(Number(s.draft && s.draft.total) > 0)) $('total').focus();
+    }
+    async function openSaved(id) {
+      const s = await DB.get(id);
+      if (!s) { dropHistory(id); toast('That receipt is no longer saved here.', true); return; }
+      openDraft(s);
+    }
+    async function deleteOne(id) {
+      if (!confirm('Delete this receipt? It won\'t go in your books.')) return false;
+      await DB.del(id); dropHistory(id);
+      return true;
+    }
+    function startHand() {
+      cur = { id: '', kind: 'hand', image: '' };
+      const t = new Date();
+      fill({ date: t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'), items: [] }, '');
+      sheetMode('hand');
+      if (!categories.length) toast('Scan one receipt first, so Oscar can send this device your categories.', true);
+      $('vendor').focus();
+    }
+    // what's typed on the screen, in the draft's shape (kept by "Not now" and after a turned-down Save)
+    function screenDraft() {
+      const total = num($('total').value);
+      return { vendor: $('vendor').value.trim(), date: $('date').value, total: isNaN(total) ? 0 : total, category: $('category').value,
+        items: readLines().map((l) => Object.assign({}, l.value, { unit_price: isNaN(l.value.unit_price) ? '' : l.value.unit_price })) };
+    }
+    function editsAsDraft(s) {
+      const e = s.edits || {};
+      let items = s.draft && s.draft.items;
+      try { if (e.items) items = JSON.parse(e.items); } catch (x) { /* keep the read lines */ }
+      return { vendor: e.vendor, date: e.date, total: Number(e.total) || 0, category: e.category, items: items || [] };
+    }
+
+    $('preview').addEventListener('click', () => $('preview').classList.toggle('big'));
+    $('preview').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('preview').click(); } });
+    $('addPhoto').addEventListener('click', () => picker.click());
+    $('laterBtn').addEventListener('click', async () => {
+      const s = cur && await DB.get(cur.id);
+      if (s && s.stage === 'draft') { s.draft = Object.assign({}, s.draft, screenDraft()); s.note = noteInput.value.trim(); await DB.put(s); setHistory(s.id, { what: draftLine(s.draft) }); }
+      const reading = !$('reading').hidden;
+      closeSheet();
+      toast(reading ? 'Oscar keeps reading it. It\'ll wait on Transactions under Not saved yet.' : 'It\'s on Transactions under Not saved yet.');
+    });
+    $('deleteBtn').addEventListener('click', async () => {
+      if (!cur.id) { closeSheet(); return; } // a hand entry not saved: nothing to delete
+      if (await deleteOne(cur.id)) closeSheet();
+    });
+    // Enter in a box mustn't Save half a receipt
+    form.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault(); });
+
+    // ---------- the line editor (as on the fix page) ----------
+    function addLine(it) {
+      it = it || { name: '', unit_price: '', category: '', quantity: 1 };
+      const li = document.createElement('li');
+      const name = document.createElement('input');
+      name.type = 'text'; name.className = 'name'; name.maxLength = 120; name.placeholder = 'Item name'; name.value = it.name || '';
+      name.setAttribute('aria-label', 'Item name');
+      const qty = document.createElement('input');
+      qty.type = 'text'; qty.className = 'qty'; qty.inputMode = 'decimal'; qty.value = it.quantity > 0 ? String(it.quantity) : '1';
+      qty.setAttribute('aria-label', 'Quantity');
+      const amt = document.createElement('input');
+      amt.type = 'text'; amt.className = 'amt'; amt.inputMode = 'decimal'; amt.placeholder = '0.00';
+      const unit = it.unit_price !== undefined && it.unit_price !== '' && it.unit_price !== null ? it.unit_price : it.line_total;
+      amt.value = unit === '' || unit === undefined || unit === null ? '' : Number(unit).toFixed(2);
+      amt.setAttribute('aria-label', 'Price each');
+      const lt = document.createElement('span'); lt.className = 'lt';
+      const sel = document.createElement('select');
+      sel.setAttribute('aria-label', 'Category');
+      sel.append(new Option('Choose a category…', ''));
+      categories.forEach((c) => sel.append(new Option(c, c, false, c === it.category)));
+      sel.append(new Option('Sales tax', TAX, false, it.category === TAX || it.tax === true));
+      const del = document.createElement('button');
+      del.type = 'button'; del.className = 'del'; del.textContent = '×';
+      del.setAttribute('aria-label', 'Delete this line');
+      del.addEventListener('click', () => { li.remove(); updateSum(); });
+      [name, qty, amt, sel].forEach((el) => el.addEventListener('input', () => { unflag(el); updateSum(); }));
+      li.append(name, qty, amt, sel, lt, del);
+      $('lines').append(li);
+      return li;
+    }
+    function readLines() {
+      return [...$('lines').children].map((li) => {
+        const name = li.querySelector('.name'), qty = li.querySelector('.qty'), amt = li.querySelector('.amt'), sel = li.querySelector('select');
+        const q = num(qty.value), each = num(amt.value);
+        return { li, name, qty, amt, sel, value: { name: name.value.trim(), quantity: q, unit_price: each,
+          line_total: Math.round(q * each * 100) / 100, category: sel.value } };
+      });
+    }
+    function updateSum() {
+      $('formMsg').hidden = true; // an old warning goes away as soon as something is changed
+      const lines = readLines();
+      lines.forEach((l) => {
+        // "2 × $9.98 = $19.96" under a line, only when the quantity isn't 1
+        const lt = l.li.querySelector('.lt'), v = l.value;
+        lt.textContent = '';
+        if (!isNaN(v.line_total) && v.quantity !== 1) {
+          const b = document.createElement('b'); b.textContent = money(v.line_total);
+          lt.append(v.quantity + ' × ' + money(v.unit_price) + ' = ', b);
+        }
+      });
+      const sum = lines.reduce((s, l) => s + (isNaN(l.value.line_total) ? 0 : l.value.line_total), 0);
+      const total = num($('total').value);
+      const off = isNaN(total) || Math.abs(sum - total) > 0.05;
+      $('sum').textContent = '';
+      const a = document.createElement('span'); a.textContent = off ? 'Lines add up to' : '✓ Lines match the total';
+      const b = document.createElement('b'); b.textContent = money(Math.round(sum * 100) / 100) + (off && !isNaN(total) ? '  (total ' + money(total) + ')' : '');
+      $('sum').append(a, b);
+      $('sum').classList.toggle('off', off);
+    }
+    function unflag(el) { el.classList.remove('missing'); el.removeAttribute('aria-invalid'); }
+    function problem(hand) {
+      let first = '', count = 0;
+      const flag = (el, msg) => { el.classList.add('missing'); el.setAttribute('aria-invalid', 'true'); count++; if (!first) first = msg; };
+      if (!$('vendor').value.trim()) flag($('vendor'), 'Type the store name.');
+      if (!$('date').value) flag($('date'), 'Pick the receipt\'s date.');
+      const total = num($('total').value);
+      if (!(total > 0)) flag($('total'), 'Type the total.');
+      if (hand) {
+        if (!$('category').value) flag($('category'), 'Choose a category.');
+      } else {
+        const lines = readLines();
+        if (!lines.length) first = first || 'Add at least one line.';
+        lines.forEach((l) => {
+          if (!l.value.name) flag(l.name, 'Every line needs a name.');
+          if (!(l.value.quantity > 0)) flag(l.qty, 'Every line needs a quantity of 1 or more, like 2 or 1.5.');
+          if (isNaN(l.value.unit_price)) flag(l.amt, 'Every line needs a price, like 4.99 or -1.13.');
+          if (!l.value.category) flag(l.sel, 'Choose a category for ' + (l.value.name || 'every line') + '.');
+        });
+        if (!first && total > 0) {
+          const sum = Math.round(lines.reduce((s, l) => s + l.value.line_total, 0) * 100) / 100;
+          if (Math.abs(sum - total) > 0.05) first = 'The lines add up to ' + money(sum) + ' but the total is ' + money(total) + '. Fix an amount, add the missing line, or delete one.';
+        }
+      }
+      if (count > 1) first += ' (' + count + ' boxes are marked.)';
+      return first;
+    }
+    $('addLine').addEventListener('click', () => { addLine().querySelector('input').focus(); updateSum(); });
+    ['vendor', 'date', 'total', 'category'].forEach((id) => $(id).addEventListener('input', () => { unflag($(id)); updateSum(); }));
     function resizeToBase64(file) {
       return new Promise((resolve, reject) => {
         const img = new Image(), url = URL.createObjectURL(file);
@@ -503,34 +810,40 @@
     }
     const newId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12));
 
-    // keep a half-typed note if the app gets closed before sending
-    noteInput.value = store.get(NOTE_KEY) || '';
-    noteInput.addEventListener('input', () => store.set(NOTE_KEY, noteInput.value || null));
-
+    // Save: kept on the device first, then sent; it goes in the books only now (Clark, 2026-12-05)
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (!photo) { toast('Snap a receipt first', true); return; }
-      saveBtn.disabled = true; saveBtn.textContent = 'Saving…';
-      try {
-        const scan = { id: newId(), at: takenAt.toISOString(), note: noteInput.value.trim(), image: await resizeToBase64(photo) };
-        await DB.put(scan); // saved on the phone first, so nothing is lost if the signal drops
-        setHistory(scan.id, { at: scan.at, note: scan.note, status: 'queued' });
-        form.reset(); store.set(NOTE_KEY, null); closeSheet();
-        if (!navigator.onLine) toast('Saved here. It\'ll send once you have signal.');
-        flush();
-      } catch (err) {
-        toast('Couldn\'t save that photo. Try taking it again.', true);
-      } finally {
-        saveBtn.disabled = false; saveBtn.textContent = 'Save';
-      }
+      if (!cur) return;
+      const hand = cur.kind === 'hand';
+      const p = problem(hand);
+      if (p) { $('formMsg').textContent = p; $('formMsg').hidden = false; (form.querySelector('.missing') || $('formMsg')).focus(); return; }
+      const edits = { vendor: $('vendor').value.trim(), date: $('date').value, total: String(num($('total').value)), note: noteInput.value.trim() };
+      if (hand) edits.category = $('category').value; else edits.items = JSON.stringify(readLines().map((l) => l.value));
+      let s = cur.id ? await DB.get(cur.id) : { id: newId(), at: new Date().toISOString(), kind: 'hand', image: cur.image };
+      if (!s) { closeSheet(); toast('That receipt is no longer saved here.', true); return; }
+      if (hand) s.image = cur.image;
+      Object.assign(s, { stage: 'save', edits, note: edits.note });
+      await DB.put(s);
+      setHistory(s.id, { at: s.at, note: s.note, status: 'queued', detail: '' });
+      closeSheet();
+      if (!navigator.onLine) toast('Saved here. It goes in your books once you have signal.');
+      flush();
     });
+
+    // ---------- Add Transaction: a photo, or by hand ----------
+    function chooser(open) { $('chooser').hidden = !open; if (open) $('choosePhoto').focus(); }
+    $('choosePhoto').addEventListener('click', () => { chooser(false); picker.click(); });
+    $('chooseHand').addEventListener('click', () => { chooser(false); startHand(); });
+    $('chooseCancel').addEventListener('click', () => chooser(false));
+    $('chooser').addEventListener('click', (e) => { if (e.target === $('chooser')) chooser(false); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('chooser').hidden) chooser(false); });
 
     // ---------- PIN ----------
     function showPin(rejected) {
       $('pinError').style.display = rejected ? 'block' : 'none';
       $('pinInput').value = '';
       $('pinCancel').hidden = !store.get(PIN_KEY); // a way back when changing a PIN that works
-      form.hidden = true; $('history').style.display = 'none';
+      form.hidden = true; $('chooser').hidden = true; cur = null; $('history').style.display = 'none';
       document.body.classList.add('nopin');
       $('pinCard').style.display = 'flex';
       $('pinInput').focus();
@@ -550,7 +863,7 @@
       try {
         const r = await call({ action: 'hello', pin });
         if (!r.ok) { showPin(true); return; }
-        store.set(PIN_KEY, pin); store.set(CUSTOMER_KEY, r.customer);
+        store.set(PIN_KEY, pin); store.set(CUSTOMER_KEY, r.customer); remember(r);
         showForm(); flush();
       } catch (err) {
         toast('No signal. Hook it up once while you have signal, and after that it works offline too.', true);
@@ -565,11 +878,22 @@
     $('signOut').addEventListener('click', async () => {
       // waiting scans are sent with the PIN at send time, so signing out first could put them in someone else's books
       const waiting = (await DB.all()).length;
-      if (waiting) { toast(waiting + (waiting === 1 ? ' scan is' : ' scans are') + ' still waiting here. Send or remove ' + (waiting === 1 ? 'it' : 'them') + ' on the Transactions page first.', true); return; }
+      if (waiting) { toast(waiting + (waiting === 1 ? ' receipt is' : ' receipts are') + ' still on this device. Save, send or delete ' + (waiting === 1 ? 'it' : 'them') + ' on the Transactions page first.', true); return; }
       if (!confirm('Sign out of ' + (store.get(CUSTOMER_KEY) || 'Oscar') + ' on this device? You\'ll need your PIN to sign back in.')) return;
-      store.set(PIN_KEY, null); store.set(CUSTOMER_KEY, null); store.set(HISTORY_KEY, null); store.set(NOTE_KEY, null);
+      [PIN_KEY, CUSTOMER_KEY, HISTORY_KEY, NOTE_KEY, CATS_KEY, SCANS_KEY].forEach((k) => store.set(k, null));
       noteInput.value = ''; renderHistory(); showPin(false);
     });
+
+    // ---------- this month's scans and the categories, from Oscar ----------
+    function renderScans() {
+      let n = null; try { n = JSON.parse(store.get(SCANS_KEY) || 'null'); } catch (e) { n = null; }
+      $('scanCount').textContent = n ? n.used + ' of ' + n.allowance : '–';
+    }
+    async function refreshInfo() {
+      if (!navigator.onLine || !store.get(PIN_KEY)) return;
+      try { const r = await call({ action: 'hello', pin: store.get(PIN_KEY) }); if (r.ok) { remember(r); renderScans(); } }
+      catch (e) { /* no signal: the last count stays */ }
+    }
 
     // ---------- pages ----------
     // The button above Scan: what it says on each page. Settings has none.
@@ -592,12 +916,11 @@
     }));
     $('settingsBtn').addEventListener('click', () => {
       if (page === 'settings') { go(lastPage); return; }
-      lastPage = page; go('settings');
+      lastPage = page; go('settings'); renderScans(); refreshInfo();
     });
     $('settingsBack').addEventListener('click', () => go(lastPage));
     $('ctxBtn').addEventListener('click', () => {
-      // shortcut: until Phase 2, "Add Transaction" means picking a receipt photo; Add Trip and Add Report come later
-      if (CTX[page] === 'Add Transaction') picker.click();
+      if (CTX[page] === 'Add Transaction') chooser(true);
       else toast((CTX[page] === 'Add Trip' ? 'Trips are' : 'Reports are') + ' coming soon.');
     });
 
@@ -628,7 +951,7 @@
     // ---------- start ----------
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
     renderHistory(); net();
-    if (store.get(PIN_KEY)) showForm(); else showPin(false);
+    if (store.get(PIN_KEY)) { showForm(); if (!store.get(CATS_KEY)) refreshInfo(); } else showPin(false);
   </script>
 </body>
 </html>
