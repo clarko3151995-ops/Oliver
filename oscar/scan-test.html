@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#05080F">
+  <title>Oscar · scan test</title>
+  <link rel="icon" type="image/png" href="icon-192.png">
+  <!--
+    Test page for the redesign (Phase 2b part B, Clark said yes 2026-12-05). Not linked from the app.
+    Regular: finds a receipt in the live camera, outlines it, and takes it by itself once it holds still (the button always works).
+    Long: you move the phone slowly down the receipt and it takes it piece by piece, then joins the pieces into one tall picture.
+    Photos stay on the phone: this page sends nothing anywhere. It loads OpenCV.js (about 10 MB) from docs.opencv.org once.
+    Open with #demo on the end to use a pretend camera with a pretend receipt (for testing on a computer).
+  -->
+  <style>
+    :root {
+      --bg: #05080F; --card: #0D192E; --amber: #D97706; --on-amber: #05080F; --accent: #F0A43A;
+      --gold: #D6B88D; --coral: #FF7A66; --text: #F7F3EA; --muted: #B8C0D2; --ok: #4ADE80;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: #000; color: var(--text); overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+    button { font-family: inherit; }
+    #stage { position: fixed; inset: 0; }
+    video, #overlay { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .top { position: absolute; top: calc(env(safe-area-inset-top) + 12px); left: 0; right: 0; display: flex; justify-content: center; pointer-events: none; }
+    .pill { background: rgba(5, 8, 15, .75); color: var(--gold); border-radius: 999px; padding: .45rem .9rem; font-size: .9rem; font-weight: 600; }
+    #speed { position: absolute; top: calc(env(safe-area-inset-top) + 16px); right: 14px; font-size: .75rem; color: var(--muted); }
+    #strip { position: absolute; left: 12px; top: calc(env(safe-area-inset-top) + 64px); width: 84px; max-height: 52vh; padding: 6px;
+      background: rgba(5, 8, 15, .6); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+    #strip[hidden] { display: none; }
+    #strip canvas { width: 100%; display: block; border-radius: 4px; }
+    #strip p { margin: 6px 0 0; font-size: .75rem; text-align: center; color: var(--text); }
+    #hint { position: absolute; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom) + 178px);
+      background: rgba(5, 8, 15, .85); color: var(--accent); border-radius: 14px; padding: .8rem 1rem; text-align: center; font-size: 1.1rem; line-height: 1.35; }
+    #hint .bar { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .15); margin-top: .55rem; overflow: hidden; }
+    #hint .bar i { display: block; height: 100%; width: 0; background: var(--ok); }
+    .controls { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 0 calc(env(safe-area-inset-bottom) + 22px);
+      display: flex; flex-direction: column; align-items: center; gap: 16px;
+      background: linear-gradient(to top, rgba(5, 8, 15, .85), rgba(5, 8, 15, 0)); padding-top: 40px; }
+    .modes { display: flex; background: rgba(5, 8, 15, .7); border-radius: 999px; padding: 4px; }
+    .modes button { background: none; border: none; color: var(--muted); font-size: .95rem; font-weight: 600; letter-spacing: .06em;
+      text-transform: uppercase; padding: .6rem 1.2rem; border-radius: 999px; min-height: 44px; cursor: pointer; }
+    .modes button[aria-pressed="true"] { background: var(--card); color: var(--accent); }
+    .modes button:disabled { opacity: .45; }
+    #shutter { width: 78px; height: 78px; border-radius: 50%; border: 4px solid var(--text); background: none; padding: 0; cursor: pointer;
+      display: grid; place-items: center; }
+    #shutter i { display: block; width: 60px; height: 60px; border-radius: 50%; background: var(--text); transition: all .15s; }
+    #shutter.long i { background: var(--coral); }
+    #shutter.rec i { width: 32px; height: 32px; border-radius: 7px; background: var(--coral); }
+    .sheet { position: fixed; inset: 0; background: var(--bg); display: flex; flex-direction: column; padding: calc(env(safe-area-inset-top) + 20px) 20px calc(env(safe-area-inset-bottom) + 20px); gap: 14px; }
+    .sheet[hidden] { display: none; }
+    .sheet h1 { font-size: 1.4rem; margin: 0; font-weight: 600; }
+    .sheet p { margin: 0; color: var(--muted); line-height: 1.45; }
+    .btn { background: var(--amber); color: var(--on-amber); border: none; border-radius: .8rem; padding: 1rem; font-size: 1.05rem; font-weight: 700; min-height: 52px; cursor: pointer; text-align: center; text-decoration: none; }
+    .btn.quiet { background: var(--card); color: var(--text); }
+    .btn:disabled { opacity: .6; }
+    .err { color: var(--coral) !important; }
+    #shot { flex: 1; overflow: auto; background: #000; border-radius: 12px; }
+    #shot img { width: 100%; display: block; }
+    .row { display: flex; gap: 10px; }
+    .row > * { flex: 1; }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <video id="video" playsinline muted autoplay></video>
+    <canvas id="overlay"></canvas>
+    <div class="top"><span class="pill">Scan test · nothing is sent</span></div>
+    <span id="speed"></span>
+    <div id="strip" hidden><canvas id="stripCanvas"></canvas><p id="stripCount"></p></div>
+    <div id="hint" role="status" aria-live="polite"><span id="hintText">Starting…</span><div class="bar" id="hintBar" hidden><i></i></div></div>
+    <div class="controls">
+      <div class="modes" role="group" aria-label="Kind of receipt">
+        <button type="button" id="modeRegular" aria-pressed="true">Regular</button>
+        <button type="button" id="modeLong" aria-pressed="false">Long</button>
+      </div>
+      <button type="button" id="shutter" aria-label="Take the picture"><i></i></button>
+    </div>
+  </div>
+
+  <div class="sheet" id="start">
+    <h1>Scan test</h1>
+    <p><b>Regular:</b> point at a receipt. Oscar outlines it and takes it by itself once you hold still. The button works too.</p>
+    <p><b>Long:</b> start at the top of the receipt, tap the red button, then move the phone slowly down. It takes the receipt piece by piece and stops by itself at the bottom.</p>
+    <p>A darker surface behind the receipt helps. Pictures stay on this phone; nothing is sent.</p>
+    <p id="startMsg"></p>
+    <button type="button" class="btn" id="startBtn">Start camera</button>
+  </div>
+
+  <div class="sheet" id="result" hidden>
+    <div id="shot"></div>
+    <p id="resultInfo"></p>
+    <div class="row">
+      <button type="button" class="btn quiet" id="again">Try again</button>
+      <a class="btn" id="save" download="oscar-scan-test.jpg">Save picture</a>
+    </div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const CV_URL = 'https://docs.opencv.org/4.10.0/opencv.js';
+    const DEMO = location.hash === '#demo';
+    const SMALL = 320;        // width the receipt finder looks at
+    const STILL_MS = 1000;    // regular: how long the outline must hold still before it takes the picture
+    const PIECE_W = 800;      // long: width of each piece (iPhone canvases stop at about 16 MP, so the joined picture stays small)
+    const MAX_PIECES = 8;
+    const video = $('video'), overlay = $('overlay'), octx = overlay.getContext('2d');
+    const small = document.createElement('canvas'), sctx = small.getContext('2d', { willReadFrequently: true });
+    let mode = 'regular', running = false, found = null, quad = null, lastQuad = null, stillSince = 0, still = 0;
+    let long = null;          // while a long receipt is being taken: { pieces, y, v, band, prof, pieceH }
+
+    // ---------- start ----------
+    $('startBtn').addEventListener('click', start);
+    async function start() {
+      $('startBtn').disabled = true; $('startMsg').className = '';
+      $('startMsg').textContent = 'Loading the receipt finder (about 10 MB the first time)…';
+      try {
+        const [stream] = await Promise.all([DEMO ? demoStream() : navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }), loadCv()]);
+        video.srcObject = stream;
+        await video.play();
+      } catch (e) {
+        $('startBtn').disabled = false; $('startMsg').className = 'err';
+        $('startMsg').textContent = e && e.name === 'NotAllowedError'
+          ? 'The camera was blocked. Allow the camera for this page in the browser settings, then try again.'
+          : 'Couldn\'t start: ' + (e && e.message || e);
+        return;
+      }
+      $('start').hidden = true; running = true; tick();
+    }
+
+    function loadCv() {
+      if (window.cv && cv.Mat) return Promise.resolve();
+      return new Promise((ok, bad) => {
+        const s = document.createElement('script');
+        s.src = CV_URL; s.async = true;
+        s.onerror = () => bad(new Error('the receipt finder didn\'t load; check the signal'));
+        s.onload = async () => {
+          if (cv instanceof Promise) window.cv = await cv;    // some OpenCV builds hand back a promise
+          if (cv.Mat) ok(); else cv.onRuntimeInitialized = ok;
+        };
+        document.head.appendChild(s);
+      });
+    }
+
+    // ---------- the loop: look at the camera about 12 times a second ----------
+    function tick() {
+      if (!running) return;
+      const t0 = performance.now(), vw = camW(), vh = camH();
+      if (vw) {
+        if (DEMO) paintDemo(true);
+        const h = Math.round(SMALL * vh / vw);
+        if (small.width !== SMALL || small.height !== h) { small.width = SMALL; small.height = h; }
+        sctx.drawImage(cam(), 0, 0, SMALL, h);
+        found = findReceipt();
+        quad = found && found.pts.map((p) => ({ x: p.x * vw / SMALL, y: p.y * vw / SMALL }));
+        if (mode === 'regular') regularStep(); else longStep();
+        draw();
+        $('speed').textContent = Math.round(performance.now() - t0) + ' ms';
+      }
+      setTimeout(tick, Math.max(0, 80 - (performance.now() - t0)));
+    }
+
+    // The receipt is the biggest bright shape: blur, split light from dark, take the largest outline, fit 4 corners.
+    function findReceipt() {
+      const src = cv.imread(small), gray = new cv.Mat(), bin = new cv.Mat(), cs = new cv.MatVector(), hier = new cv.Mat();
+      const k = cv.Mat.ones(5, 5, cv.CV_8U);
+      try {
+        cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
+        cv.GaussianBlur(gray, gray, new cv.Size(5, 5), 0);
+        cv.threshold(gray, bin, 0, 255, cv.THRESH_BINARY + cv.THRESH_OTSU);
+        cv.morphologyEx(bin, bin, cv.MORPH_CLOSE, k);
+        cv.findContours(bin, cs, hier, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+        const W = small.width, H = small.height;
+        let best = -1, bestA = 0;
+        for (let i = 0; i < cs.size(); i++) { const c = cs.get(i), a = cv.contourArea(c); c.delete(); if (a > bestA) { bestA = a; best = i; } }
+        const frac = bestA / (W * H);
+        if (best < 0 || frac < 0.05 || frac > 0.97) return null;
+        const c = cs.get(best), approx = new cv.Mat();
+        cv.approxPolyDP(c, approx, 0.02 * cv.arcLength(c, true), true);
+        const pts = approx.rows === 4 && cv.isContourConvex(approx)
+          ? [0, 1, 2, 3].map((i) => ({ x: approx.data32S[i * 2], y: approx.data32S[i * 2 + 1] }))
+          : cv.RotatedRect.points(cv.minAreaRect(c));
+        approx.delete(); c.delete();
+        const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y), m = 3;
+        const x0 = Math.min(...xs), x1 = Math.max(...xs);
+        return { pts: order(pts), frac, x0, x1, width: (x1 - x0) / W,
+          l: x0 <= m, r: x1 >= W - m, t: Math.min(...ys) <= m, b: Math.max(...ys) >= H - m };
+      } finally { src.delete(); gray.delete(); bin.delete(); cs.delete(); hier.delete(); k.delete(); }
+    }
+
+    // top-left, top-right, bottom-right, bottom-left
+    function order(p) {
+      const s = p.map((q) => q.x + q.y), d = p.map((q) => q.x - q.y);
+      return [p[s.indexOf(Math.min(...s))], p[d.indexOf(Math.max(...d))], p[s.indexOf(Math.max(...s))], p[d.indexOf(Math.min(...d))]];
+    }
+
+    // ---------- regular ----------
+    function regularStep() {
+      const f = found, diag = Math.hypot(camW(), camH());
+      const moved = quad && lastQuad ? Math.max(...quad.map((p, i) => Math.hypot(p.x - lastQuad[i].x, p.y - lastQuad[i].y))) / diag : 1;
+      lastQuad = quad;
+      still = 0;
+      if (!f) { stillSince = 0; return hint('Point at a receipt. A darker surface behind it helps.'); }
+      if (f.l || f.r || f.t || f.b) { stillSince = 0; return hint('Move back so the whole receipt shows'); }
+      if (f.frac < 0.12) { stillSince = 0; return hint('Move closer'); }
+      if (moved > 0.015) { stillSince = 0; return hint('Hold still'); }
+      if (!stillSince) stillSince = performance.now();
+      still = Math.min(1, (performance.now() - stillSince) / STILL_MS);
+      hint('Hold still…', still);
+      if (still >= 1) takeRegular(quad, true);
+    }
+
+    function takeRegular(q, byItself) {
+      const full = grab(camW());
+      let out = full, how = 'the whole camera picture (no receipt found)';
+      if (q) {
+        const [tl, tr, br, bl] = q, d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+        const w = Math.round(Math.max(d(tl, tr), d(bl, br))), h = Math.round(Math.max(d(tl, bl), d(tr, br)));
+        const src = cv.imread(full), dst = new cv.Mat();
+        const a = cv.matFromArray(4, 1, cv.CV_32FC2, [tl.x, tl.y, tr.x, tr.y, br.x, br.y, bl.x, bl.y]);
+        const b = cv.matFromArray(4, 1, cv.CV_32FC2, [0, 0, w, 0, w, h, 0, h]);
+        const M = cv.getPerspectiveTransform(a, b);
+        cv.warpPerspective(src, dst, M, new cv.Size(w, h));
+        out = document.createElement('canvas'); cv.imshow(out, dst);
+        [src, dst, a, b, M].forEach((x) => x.delete());
+        how = 'cropped and straightened';
+      }
+      showResult(out, (byItself ? 'Taken by itself' : 'Taken with the button') + ', ' + how + '. ' + out.width + ' × ' + out.height + ' px.');
+    }
+
+    // ---------- long: follow the receipt as it slides up the screen ----------
+    function longStep() {
+      const f = found;
+      if (!long) {
+        if (f && (f.l || f.r)) return hint('Move back so the receipt fits across the screen');
+        if (!f) return hint('Point at the top of the receipt');
+        return hint('Start at the top of the receipt, then tap the red button');
+      }
+      const prof = profileOf(sctx, small.width, small.height, long.band);
+      const H = small.height, guess = long.v;
+      const r = bestShift(long.prof, prof, Math.round(guess - 0.08 * H), Math.round(guess + 0.08 * H), Math.round(-0.05 * H));
+      long.prof = prof;
+      const k = PIECE_W / SMALL;
+      if (!r) { hint('Keep the receipt in view'); }
+      else {
+        long.v = r.s; long.y += r.s * k;
+        if (f && (f.l || f.r)) hint('Move back so the receipt fits across the screen');
+        else if (r.s > 0.1 * H) hint('Slow down');
+        else if (r.s < -2) hint('Move down the receipt, not up');
+        else hint('Keep moving slowly down…');
+      }
+      const last = long.pieces[long.pieces.length - 1];
+      if (long.y - last.y >= 0.5 * long.pieceH) addPiece();
+      // the bottom of the paper is in view (the receipt runs off the top but not the bottom): that's the end
+      const atEnd = f && f.t && !f.b && long.y > 0.3 * long.pieceH;
+      if (atEnd || long.pieces.length >= MAX_PIECES) finishLong(atEnd ? 'stopped by itself at the bottom' : 'stopped at ' + MAX_PIECES + ' pieces');
+    }
+
+    function startLong() {
+      const f = found, W = small.width;
+      // the strip of the picture to follow: the receipt's width if it was found, else the middle of the screen
+      const x0 = f ? f.x0 + (f.x1 - f.x0) * 0.08 : W * 0.2, x1 = f ? f.x1 - (f.x1 - f.x0) * 0.08 : W * 0.8;
+      long = { pieces: [], y: 0, v: 0, band: [x0, x1], prof: profileOf(sctx, W, small.height, [x0, x1]), pieceH: 0, crop: f ? [f.x0, f.x1] : null };
+      addPiece();
+      long.pieceH = long.pieces[0].c.height;
+      $('shutter').classList.add('rec'); $('shutter').setAttribute('aria-label', 'Stop');
+      $('modeRegular').disabled = $('modeLong').disabled = true;
+      $('strip').hidden = false;
+    }
+
+    function addPiece() {
+      const c = grab(PIECE_W), k = PIECE_W / SMALL, band = [long.band[0] * k, long.band[1] * k];
+      const prof = profileOf(c.getContext('2d', { willReadFrequently: true }), c.width, c.height, band);
+      const prev = long.pieces[long.pieces.length - 1];
+      let y = 0;
+      if (prev) {   // line it up against the last piece directly, so small errors don't add up
+        const guess = long.y - prev.y, w = 0.04 * c.height;
+        const r = bestShift(prev.prof, prof, Math.round(guess - w), Math.round(guess + w), 0);
+        y = prev.y + (r ? r.s : guess);
+      }
+      long.pieces.push({ c, prof, y });
+      long.y = y;
+      drawStrip();
+    }
+
+    function finishLong(why) {
+      addPiece();
+      const ps = long.pieces, h = ps[0].c.height, k = PIECE_W / SMALL;
+      const cx = long.crop ? Math.max(0, long.crop[0] * k - 20) : 0, cw = long.crop ? Math.min(PIECE_W, long.crop[1] * k + 20) - cx : PIECE_W;
+      const out = document.createElement('canvas');
+      out.width = Math.round(cw); out.height = Math.round(ps[ps.length - 1].y + h);
+      const ctx = out.getContext('2d');
+      ps.forEach((p) => ctx.drawImage(p.c, cx, 0, cw, h, 0, Math.round(p.y), cw, h));
+      const n = ps.length;
+      stopLong();
+      showResult(out, 'Long receipt, ' + why + '. ' + n + ' pieces joined into one picture, ' + out.width + ' × ' + out.height + ' px. Check the joins: no line should be doubled or missing.');
+    }
+
+    function stopLong() {
+      long = null;
+      $('shutter').classList.remove('rec'); $('shutter').setAttribute('aria-label', 'Start the long receipt');
+      $('modeRegular').disabled = $('modeLong').disabled = false;
+      $('strip').hidden = true;
+    }
+
+    function drawStrip() {
+      const ps = long.pieces, h = ps[0].c.height, s = 84 / PIECE_W, sc = $('stripCanvas');
+      sc.width = 84; sc.height = Math.round((ps[ps.length - 1].y + h) * s);
+      const ctx = sc.getContext('2d');
+      ps.forEach((p) => ctx.drawImage(p.c, 0, Math.round(p.y * s), 84, Math.round(h * s)));
+      $('stripCount').textContent = ps.length + (ps.length === 1 ? ' piece' : ' pieces');
+    }
+
+    // Brightness of each row, in three side-by-side strips (left, middle, right), so lines of print can be lined up.
+    function profileOf(ctx, w, h, band) {
+      const x0 = Math.max(0, Math.round(band[0])), x1 = Math.min(w, Math.round(band[1]));
+      const data = ctx.getImageData(x0, 0, x1 - x0, h).data, bw = x1 - x0, third = bw / 3;
+      const out = [new Float32Array(h), new Float32Array(h), new Float32Array(h)], step = Math.max(1, Math.floor(bw / 60));
+      for (let y = 0; y < h; y++) {
+        const sums = [0, 0, 0], counts = [0, 0, 0];
+        for (let x = 0; x < bw; x += step) {
+          const i = (y * bw + x) * 4, j = Math.min(2, Math.floor(x / third));
+          sums[j] += data[i] + data[i + 1] + data[i + 2]; counts[j]++;
+        }
+        for (let j = 0; j < 3; j++) out[j][y] = sums[j] / (counts[j] * 3 || 1);
+      }
+      out.forEach((a) => { let m = 0; a.forEach((v) => m += v); m /= a.length; for (let y = 0; y < a.length; y++) a[y] -= m; });
+      return out;
+    }
+
+    // How far the picture moved up from prev to cur (in rows): cur row i shows what prev showed at row i + s.
+    // null when there's no print to follow.
+    function bestShift(prev, cur, lo, hi, floor) {
+      const n = cur[0].length;
+      let spread = 0; prev[1].forEach((v) => spread += v * v);
+      if (Math.sqrt(spread / n) < 2) return null;
+      lo = Math.max(lo, floor, -Math.floor(n * 0.6)); hi = Math.min(hi, Math.floor(n * 0.7));
+      let best = null;
+      for (let s = lo; s <= hi; s++) {
+        const a = Math.max(0, -s), b = Math.min(n, n - s);
+        let cost = 0;
+        for (let j = 0; j < 3; j++) for (let i = a; i < b; i += 1) cost += Math.abs(cur[j][i] - prev[j][i + s]);
+        cost /= (b - a) * 3;
+        if (!best || cost < best.cost) best = { s, cost };
+      }
+      return best;
+    }
+
+    // ---------- shared ----------
+    // The camera picture: the video, or in #demo the pretend camera's canvas (so tests don't depend on video timing).
+    const cam = () => DEMO ? demoCanvas : video;
+    const camW = () => DEMO ? demoCanvas.width : video.videoWidth;
+    const camH = () => DEMO ? demoCanvas.height : video.videoHeight;
+
+    function grab(w) {
+      const c = document.createElement('canvas');
+      c.width = w; c.height = Math.round(w * camH() / camW());
+      c.getContext('2d').drawImage(cam(), 0, 0, c.width, c.height);
+      return c;
+    }
+
+    let lastHint = '';
+    function hint(text, progress) {
+      if (text !== lastHint) { $('hintText').textContent = text; lastHint = text; }
+      $('hintBar').hidden = progress == null;
+      if (progress != null) $('hintBar').firstChild.style.width = Math.round(progress * 100) + '%';
+    }
+
+    // Outline the receipt on top of the camera picture (the picture is scaled to cover the screen).
+    function draw() {
+      const dpr = window.devicePixelRatio || 1, W = overlay.clientWidth, H = overlay.clientHeight;
+      if (overlay.width !== Math.round(W * dpr)) { overlay.width = Math.round(W * dpr); overlay.height = Math.round(H * dpr); }
+      octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      octx.clearRect(0, 0, W, H);
+      if (!quad || long) return;
+      const vw = camW(), vh = camH(), s = Math.max(W / vw, H / vh), ox = (W - vw * s) / 2, oy = (H - vh * s) / 2;
+      octx.beginPath();
+      quad.forEach((p, i) => octx[i ? 'lineTo' : 'moveTo'](ox + p.x * s, oy + p.y * s));
+      octx.closePath();
+      octx.lineWidth = 4; octx.strokeStyle = still > 0 ? '#4ADE80' : '#F0A43A';
+      octx.fillStyle = still > 0 ? 'rgba(74, 222, 128, .15)' : 'rgba(240, 164, 58, .12)';
+      octx.fill(); octx.stroke();
+    }
+
+    function showResult(canvas, text) {
+      running = false; stillSince = 0; still = 0; lastQuad = null;
+      const url = canvas.toDataURL('image/jpeg', 0.88);
+      $('shot').innerHTML = ''; const img = new Image(); img.src = url; img.alt = 'The picture it took'; $('shot').appendChild(img);
+      $('resultInfo').textContent = text; $('save').href = url;
+      $('result').hidden = false;
+    }
+
+    $('again').addEventListener('click', () => { $('result').hidden = true; $('shot').innerHTML = ''; running = true; tick(); });
+
+    $('shutter').addEventListener('click', () => {
+      if (!running) return;
+      if (mode === 'regular') return takeRegular(quad, false);
+      if (long) finishLong('stopped with the button'); else startLong();
+    });
+
+    function setMode(m) {
+      mode = m; stillSince = 0; still = 0;
+      $('modeRegular').setAttribute('aria-pressed', String(m === 'regular'));
+      $('modeLong').setAttribute('aria-pressed', String(m === 'long'));
+      $('shutter').classList.toggle('long', m === 'long');
+      $('shutter').setAttribute('aria-label', m === 'long' ? 'Start the long receipt' : 'Take the picture');
+    }
+    $('modeRegular').addEventListener('click', () => setMode('regular'));
+    $('modeLong').addEventListener('click', () => setMode('long'));
+
+    // ---------- #demo: a pretend camera looking at a pretend receipt on a wooden table ----------
+    let demoCanvas = null, demoReceipt = null, demoScroll = 0;
+    function demoStream() {
+      demoCanvas = document.createElement('canvas'); demoCanvas.width = 720; demoCanvas.height = 1280;
+      demoReceipt = fakeReceipt();
+      paintDemo(false);
+      (function keepPainting() { paintDemo(false); requestAnimationFrame(keepPainting); })();
+      return Promise.resolve(demoCanvas.captureStream(30));
+    }
+
+    // step: the pretend phone moves down a little (once per look, so the speed doesn't depend on the computer)
+    function paintDemo(step) {
+      const x = demoCanvas.getContext('2d'), R = demoReceipt;
+      x.fillStyle = '#4a2e1c'; x.fillRect(0, 0, 720, 1280);
+      for (let i = 0; i < 1280; i += 23) { x.fillStyle = i % 2 ? '#553521' : '#41281a'; x.fillRect(0, i, 720, 9); }
+      if (mode === 'long') {
+        if (!long) demoScroll = 0; else if (step) demoScroll = Math.min(demoScroll + 18, R.height - 700);
+        x.drawImage(R, 130, 260 - demoScroll);
+      } else {
+        x.save(); x.translate(360, 640); x.rotate(0.07);
+        x.drawImage(R, 0, 0, R.width, 820, -R.width / 2, -410, R.width, 820);
+        x.restore();
+      }
+    }
+
+    function fakeReceipt() {
+      const c = document.createElement('canvas'); c.width = 460; c.height = 2600;
+      const x = c.getContext('2d'), names = ['MILK 2%', 'BREAD WHEAT', 'EGGS LARGE 12CT', 'BANANAS', 'COFFEE', 'PAPER TOWELS 6PK', 'SOAP', 'APPLES GALA', 'RICE 5LB', 'CHEESE', 'TAPE', 'BATTERIES AA 8PK', 'NAPKINS', 'CEREAL', 'JUICE OJ', 'TRASH BAGS'];
+      x.fillStyle = '#f4f1ea'; x.fillRect(0, 0, c.width, c.height);
+      x.fillStyle = '#222'; x.font = 'bold 30px monospace'; x.fillText('DEMO MARKET', 120, 60);
+      x.font = '20px monospace';
+      let y = 120, n = 0;
+      while (y < c.height - 120) {
+        const name = names[(n * 7 + 3) % names.length] + (n % 3 ? '' : ' ' + (n + 1));
+        x.fillText(name, 24, y); x.fillText(((n * 37) % 900 / 100 + 0.99).toFixed(2), 360, y);
+        y += 30 + (n % 4) * 6; n++;
+      }
+      x.font = 'bold 24px monospace'; x.fillText('TOTAL      123.45', 24, c.height - 60);
+      return c;
+    }
+  </script>
+</body>
+</html>
