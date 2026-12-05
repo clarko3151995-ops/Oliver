@@ -13,11 +13,12 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="theme-color" content="#05080F" media="(prefers-color-scheme: dark)">
-  <meta name="theme-color" content="#F4F6FA" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" id="themeColor" content="#05080F">
+  <!-- before paint, so light mode never flashes dark -->
+  <script>try { if (localStorage.getItem('oscarTheme') === 'light') { document.documentElement.dataset.theme = 'light'; document.getElementById('themeColor').content = '#F4F6FA'; } } catch (e) {}</script>
 
   <style>
-    /* Navy and amber. Follows the phone's light/dark setting: light mode reads better in a sunny parking lot. */
+    /* Navy and amber, dark by default; Settings has a light mode, which reads better in a sunny parking lot. */
     :root {
       --bg: #05080F;
       --card: #0D192E;
@@ -36,33 +37,83 @@
       --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
       color-scheme: dark;
     }
-    @media (prefers-color-scheme: light) {
-      :root {
-        --bg: #F4F6FA; --card: #FFFFFF; --card-hi: #EDF1F7;
-        --accent-text: #8A4B00; --gold: #7A5A1E; --tint: rgba(217, 119, 6, .14);
-        --coral: #B42318; --coral-tint: rgba(180, 35, 24, .10);
-        --text: #0D192E; --muted: #3F4B60; --hair: rgba(13, 25, 46, .16);
-        color-scheme: light;
-      }
+    :root[data-theme="light"] {
+      --bg: #F4F6FA; --card: #FFFFFF; --card-hi: #EDF1F7;
+      --accent-text: #8A4B00; --gold: #7A5A1E; --tint: rgba(217, 119, 6, .14);
+      --coral: #B42318; --coral-tint: rgba(180, 35, 24, .10);
+      --text: #0D192E; --muted: #3F4B60; --hair: rgba(13, 25, 46, .16);
+      color-scheme: light;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       background: var(--bg); color: var(--text); min-height: 100vh; font-size: 1rem; line-height: 1.45;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       display: flex; flex-direction: column; align-items: center;
-      padding: max(1rem, env(safe-area-inset-top)) 1rem max(1.5rem, env(safe-area-inset-bottom));
+      /* room at the bottom for the page bar, the raised Scan button and the button above it */
+      padding: 0 0 calc(11rem + env(safe-area-inset-bottom));
       -webkit-tap-highlight-color: transparent;
       /* an app, not a page: a press on a label mustn't select words or open Google's lookup panel */
       -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
     }
     input, textarea { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
-    .container { width: 100%; max-width: 440px; }
+    body.nopin { padding-bottom: 2rem; }
+    .container { width: 100%; max-width: 440px; padding: 1rem 1rem 0; }
 
-    header { display: flex; align-items: center; gap: .75rem; margin: .5rem 0 1.25rem; }
-    header svg { width: 44px; height: 44px; flex: none; border-radius: 10px; }
-    header h1 { font-family: var(--serif); font-weight: 500; font-size: 1.6rem; line-height: 1.1; letter-spacing: -.01em; }
-    header p { color: var(--gold); font-size: 1rem; margin-top: 2px; }
-    .net { margin-left: auto; font-size: .9rem; font-weight: 600; padding: 4px 12px; border-radius: 99px; background: var(--coral-tint); color: var(--coral); white-space: nowrap; }
+    /* one-line banner: small logo, name, Settings */
+    .banner {
+      position: sticky; top: 0; z-index: 5; width: 100%; background: var(--bg); border-bottom: 1px solid var(--hair);
+      padding: env(safe-area-inset-top) max(1rem, env(safe-area-inset-right)) 0 max(1rem, env(safe-area-inset-left));
+    }
+    .banner-in { max-width: 560px; margin: 0 auto; height: 56px; display: flex; align-items: center; gap: .6rem; }
+    .banner-in > svg { width: 30px; height: 30px; flex: none; border-radius: 7px; }
+    .banner h1 { font-family: var(--serif); font-weight: 500; font-size: 1.3rem; line-height: 1; flex: none; }
+    .banner .who { color: var(--gold); font-size: .95rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .net { margin-left: auto; font-size: .85rem; font-weight: 600; padding: 3px 10px; border-radius: 99px; background: var(--coral-tint); color: var(--coral); white-space: nowrap; }
+    .icon-btn { flex: none; margin-left: auto; width: 44px; height: 44px; display: grid; place-items: center; background: none; border: none; border-radius: .7rem; color: var(--text); cursor: pointer; }
+    .net:not([hidden]) + .icon-btn { margin-left: 0; }
+    .icon-btn svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .icon-btn[aria-pressed="true"] { color: var(--accent-text); background: var(--tint); }
+    body.nopin .icon-btn, body.nopin .tabbar, body.nopin .ctx, body.nopin .page { display: none; }
+
+    /* pages: one shows at a time */
+    .page { display: flex; flex-direction: column; gap: 1rem; }
+    .page h2 { font-size: 1.15rem; font-weight: 700; }
+    .soon { color: var(--muted); }
+    .soon b { display: block; color: var(--text); font-size: 1.1rem; margin-bottom: .25rem; }
+    .link.back { align-self: flex-start; padding-left: 0; text-decoration: none; }
+    .set-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 44px; }
+    .set-row button { min-width: 7.5rem; }
+    .switch { appearance: none; -webkit-appearance: none; width: 52px; height: 32px; border-radius: 99px; background: var(--card-hi); border: 1px solid var(--hair); position: relative; cursor: pointer; flex: none; }
+    .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--muted); transition: transform .15s; }
+    .switch:checked { background: var(--amber); border-color: var(--amber); }
+    .switch:checked::after { transform: translateX(20px); background: var(--on-amber); }
+    .switch:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+    .soon-list { color: var(--muted); padding-left: 1.1rem; display: flex; flex-direction: column; gap: .3rem; }
+
+    /* bottom page bar; Scan sits in the middle and stands out */
+    .tabbar {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; background: var(--card); border-top: 1px solid var(--hair);
+      padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+    .tabs { max-width: 560px; margin: 0 auto; height: 64px; display: grid; grid-template-columns: repeat(5, 1fr); align-items: center; }
+    .tab { background: none; border: none; color: var(--muted); font: inherit; font-size: .8rem; font-weight: 600; cursor: pointer; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
+    .tab svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .tab[aria-current="page"] { color: var(--accent-text); }
+    .tab:focus-visible, .icon-btn:focus-visible, .ctx:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+    .tab.scan { color: var(--text); justify-content: flex-end; padding-bottom: 6px; }
+    .scan .disc { width: 62px; height: 62px; margin-top: -30px; border-radius: 50%; background: var(--amber); color: var(--on-amber); display: grid; place-items: center; border: 4px solid var(--bg); box-shadow: 0 4px 14px rgba(0, 0, 0, .3); }
+    .scan .disc svg { width: 28px; height: 28px; stroke-width: 2; }
+    .tab.scan:active .disc { background: var(--amber-hover); transform: scale(.96); }
+
+    /* the button above Scan changes with the page */
+    .ctx {
+      position: fixed; left: 50%; transform: translateX(-50%); z-index: 5;
+      bottom: calc(64px + 2.6rem + env(safe-area-inset-bottom));
+      background: var(--card-hi); color: var(--text); border: 1.5px solid var(--amber); border-radius: 99px;
+      font: inherit; font-weight: 700; font-size: 1rem; min-height: 44px; padding: 0 1.25rem; cursor: pointer;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, .3); white-space: nowrap;
+    }
+    .ctx:active { transform: translateX(-50%) scale(.97); }
 
     .card {
       background: var(--card); border: 1px solid var(--hair); border-radius: 1.25rem;
@@ -111,12 +162,13 @@
     .pin-error { color: var(--coral); font-size: 1rem; display: none; }
 
     .toast {
-      display: none; position: fixed; bottom: max(1.5rem, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+      display: none; position: fixed; z-index: 6; bottom: calc(64px + 6.5rem + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
       width: max-content; max-width: calc(100% - 2rem); text-align: center; background: var(--card-hi); color: var(--text);
       border: 2px solid var(--amber); padding: .85rem 1.25rem; border-radius: 1rem; font-weight: 600; font-size: 1rem;
       box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
     }
     .toast.error { border-color: var(--coral); }
+    body.nopin .toast { bottom: max(1.5rem, env(safe-area-inset-bottom)); }
 
     .history { display: none; margin-top: 1rem; }
     .history h2 { font-size: 1.05rem; font-weight: 700; }
@@ -136,22 +188,25 @@
     [hidden] { display: none !important; }
   </style>
 </head>
-<body>
-  <div class="container">
-    <header>
+<body class="nopin">
+  <header class="banner">
+    <div class="banner-in">
       <!-- Oscar icon (B1): the O is three amber dashes (Morse O = - - -), with a receipt strip -->
       <svg viewBox="0 0 200 200" aria-hidden="true"><rect width="200" height="200" rx="44" fill="#14213D"/><g transform="translate(-5 5)"><circle cx="100" cy="95" r="55" fill="none" stroke="#B7791F" stroke-width="22" stroke-dasharray="97.2 18" transform="rotate(-80.5 100 95)"/><path d="M100 139 H168 L174 143.4 L168 147.8 L174 152.2 L168 156.6 L174 161 H100 Z" fill="#F7F3EA"/></g></svg>
-      <div>
-        <h1>Oscar</h1>
-        <p id="customerName">Receipt scanner</p>
-      </div>
+      <h1>Oscar</h1>
+      <span class="who" id="customerName"></span>
       <!-- shown only with no signal, so it says something when it's there -->
       <span class="net" id="net" role="status" hidden>No signal</span>
-    </header>
+      <button type="button" class="icon-btn" id="settingsBtn" aria-label="Settings" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </div>
+  </header>
 
-    <!-- PIN setup (once per phone) -->
+  <div class="container">
+    <!-- PIN setup (once per device) -->
     <div class="card" id="pinCard">
-      <p>Type in your business's Oscar PIN to hook up this phone. You only have to do this once.</p>
+      <p>Type in your Oscar PIN to connect this device. You only have to do this once.</p>
       <div class="field">
         <label for="pinInput">PIN</label>
         <input type="password" id="pinInput" inputmode="numeric" autocomplete="off" placeholder="6 or more digits">
@@ -161,6 +216,42 @@
       <button type="button" class="link" id="pinCancel" hidden>Cancel, keep the PIN I have</button>
     </div>
 
+    <section class="page" id="page-dashboard" hidden>
+      <h2>Dashboard</h2>
+      <div class="card soon"><p><b>Coming soon</b>This month's income and expenses, and how you stand against your budget.</p></div>
+    </section>
+
+    <section class="page" id="page-transactions" hidden>
+      <h2>Transactions</h2>
+      <div class="card soon"><p><b>Coming soon</b>Everything from the last two weeks, with search and filters. Until then, your recent scans are on the Scan page.</p></div>
+    </section>
+
+    <section class="page" id="page-trips" hidden>
+      <h2>Trips</h2>
+      <div class="card soon"><p><b>Under construction</b>Tracking drives for mileage comes later.</p></div>
+    </section>
+
+    <section class="page" id="page-reports" hidden>
+      <h2>Reports</h2>
+      <div class="card soon"><p><b>Coming soon</b>A report for each month that you can download or share as a PDF.</p></div>
+    </section>
+
+    <section class="page" id="page-settings" hidden>
+      <button type="button" class="link back" id="settingsBack">← Back</button>
+      <h2>Account settings</h2>
+      <div class="card">
+        <div class="set-row"><label for="themeSwitch">Light mode</label><input type="checkbox" role="switch" class="switch" id="themeSwitch"></div>
+        <div class="set-row"><span>PIN</span><button type="button" class="mini" id="changePin">Change PIN</button></div>
+        <div class="set-row"><span>Signed in to <b id="signedInTo"></b></span><button type="button" class="mini" id="signOut">Sign out</button></div>
+      </div>
+      <h2>Business settings</h2>
+      <div class="card soon">
+        <p><b>Coming soon</b></p>
+        <ul class="soon-list"><li>Business name and logo</li><li>Categories and payment methods</li><li>Clients, users and permissions</li><li>Budget</li><li>Contractors and 1099s</li><li>Scans used this month</li></ul>
+      </div>
+    </section>
+
+    <section class="page" id="page-scan" hidden>
     <form class="card" id="scanForm" style="display:none">
       <div class="camera">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
@@ -170,7 +261,7 @@
         <input type="file" id="receiptImage" accept="image/*" capture="environment" aria-label="Take a photo of the receipt">
       </div>
       <!-- a receipt already in the phone's photos (a screenshot, an earlier picture) -->
-      <span class="pick link">Or choose a photo you already took<input type="file" id="receiptPick" accept="image/*" aria-label="Choose a receipt photo from your phone"></span>
+      <span class="pick link">Or choose a photo you already took<input type="file" id="receiptPick" accept="image/*" aria-label="Choose a receipt photo"></span>
       <div class="preview" id="preview"><img id="previewImg" alt="The receipt you picked"></div>
       <div class="field">
         <label for="note">Note (optional)</label>
@@ -178,15 +269,27 @@
       </div>
       <button type="submit" class="btn" id="saveBtn">Send to Oscar</button>
       <p class="help">Oscar reads it and adds it to your books. If anything looks off, you'll get an email with a link to fix it.</p>
-      <button type="button" class="link" id="changePin">Change PIN</button>
     </form>
 
     <section class="card history" id="history">
-      <div class="h-head"><h2>Recent on this phone</h2><button type="button" class="mini" id="retryBtn" hidden>Send now</button></div>
+      <div class="h-head"><h2>Recent scans</h2><button type="button" class="mini" id="retryBtn" hidden>Send now</button></div>
       <ul id="historyList"></ul>
       <p class="h-empty" id="historyEmpty">Nothing sent yet.</p>
     </section>
+    </section>
   </div>
+
+  <button type="button" class="ctx" id="ctxBtn" hidden></button>
+
+  <nav class="tabbar" aria-label="Pages">
+    <div class="tabs">
+      <button type="button" class="tab" data-page="dashboard"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Dashboard</button>
+      <button type="button" class="tab" data-page="transactions"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>Transactions</button>
+      <button type="button" class="tab scan" data-page="scan"><span class="disc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M7 12h10"/></svg></span>Scan</button>
+      <button type="button" class="tab" data-page="trips"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Trips</button>
+      <button type="button" class="tab" data-page="reports"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>Reports</button>
+    </div>
+  </nav>
 
   <div class="toast" id="toast" role="status"></div>
 
@@ -347,7 +450,7 @@
     }
     async function retryOne(id) {
       const s = await DB.get(id);
-      if (!s) { dropHistory(id); toast('That photo is no longer on this phone. Take it again.', true); return; }
+      if (!s) { dropHistory(id); toast('That photo is no longer saved here. Take it again.', true); return; }
       delete s.failed; delete s.error;
       await DB.put(s);
       setHistory(id, { status: 'queued', detail: '' });
@@ -411,7 +514,7 @@
         setHistory(scan.id, { at: scan.at, note: scan.note, status: 'queued' });
         form.reset(); photo = null; store.set(NOTE_KEY, null);
         $('preview').style.display = 'none'; $('cameraLabel').textContent = 'Tap to snap a receipt';
-        if (!navigator.onLine) toast('Saved on your phone. It\'ll send once you have signal.');
+        if (!navigator.onLine) toast('Saved here. It\'ll send once you have signal.');
         flush();
       } catch (err) {
         toast('Couldn\'t save that photo. Try taking it again.', true);
@@ -426,13 +529,17 @@
       $('pinInput').value = '';
       $('pinCancel').hidden = !store.get(PIN_KEY); // a way back when changing a PIN that works
       form.style.display = 'none'; $('history').style.display = 'none';
+      document.body.classList.add('nopin');
       $('pinCard').style.display = 'flex';
       $('pinInput').focus();
     }
     function showForm() {
       $('pinCard').style.display = 'none';
       form.style.display = 'flex'; $('history').style.display = 'flex';
-      $('customerName').textContent = store.get(CUSTOMER_KEY) || 'Receipt scanner';
+      document.body.classList.remove('nopin');
+      $('customerName').textContent = store.get(CUSTOMER_KEY) || '';
+      $('signedInTo').textContent = store.get(CUSTOMER_KEY) || 'your business';
+      go('scan');
     }
     $('pinSave').addEventListener('click', async () => {
       const pin = $('pinInput').value.trim();
@@ -453,6 +560,57 @@
     $('pinCancel').addEventListener('click', showForm);
     $('changePin').addEventListener('click', () => showPin(false));
     $('retryBtn').addEventListener('click', flush);
+    $('signOut').addEventListener('click', async () => {
+      // waiting scans are sent with the PIN at send time, so signing out first could put them in someone else's books
+      const waiting = (await DB.all()).length;
+      if (waiting) { toast(waiting + (waiting === 1 ? ' scan is' : ' scans are') + ' still waiting here. Send or remove ' + (waiting === 1 ? 'it' : 'them') + ' on the Scan page first.', true); return; }
+      if (!confirm('Sign out of ' + (store.get(CUSTOMER_KEY) || 'Oscar') + ' on this device? You\'ll need your PIN to sign back in.')) return;
+      store.set(PIN_KEY, null); store.set(CUSTOMER_KEY, null); store.set(HISTORY_KEY, null); store.set(NOTE_KEY, null);
+      noteInput.value = ''; renderHistory(); showPin(false);
+    });
+
+    // ---------- pages ----------
+    // The button above Scan: what it says on each page. Scan and Settings have none.
+    const CTX = { dashboard: 'Add Transaction', transactions: 'Add Transaction', trips: 'Add Trip', reports: 'Add Report' };
+    let page = 'scan';
+    function go(name) {
+      page = name;
+      document.querySelectorAll('.page').forEach((p) => { p.hidden = p.id !== 'page-' + name; });
+      document.querySelectorAll('.tab').forEach((t) => {
+        if (t.dataset.page === name) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current');
+      });
+      $('settingsBtn').setAttribute('aria-pressed', String(name === 'settings'));
+      $('ctxBtn').hidden = !CTX[name]; $('ctxBtn').textContent = CTX[name] || '';
+      window.scrollTo(0, 0);
+    }
+    let lastPage = 'scan';
+    document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => {
+      go(t.dataset.page);
+      // Scan starts scanning at once (the tap itself opens the camera, which browsers require)
+      if (t.dataset.page === 'scan') camera.click();
+    }));
+    $('settingsBtn').addEventListener('click', () => {
+      if (page === 'settings') { go(lastPage); return; }
+      lastPage = page; go('settings');
+    });
+    $('settingsBack').addEventListener('click', () => go(lastPage));
+    $('ctxBtn').addEventListener('click', () => {
+      // shortcut: until Phase 2, "Add Transaction" means picking a receipt photo; Add Trip and Add Report come later
+      if (CTX[page] === 'Add Transaction') { go('scan'); picker.click(); }
+      else toast((CTX[page] === 'Add Trip' ? 'Trips are' : 'Reports are') + ' coming soon.');
+    });
+
+    // ---------- light or dark (dark unless chosen) ----------
+    function applyTheme(light) {
+      if (light) document.documentElement.dataset.theme = 'light'; else delete document.documentElement.dataset.theme;
+      $('themeColor').content = light ? '#F4F6FA' : '#05080F';
+      $('themeSwitch').checked = light;
+    }
+    $('themeSwitch').addEventListener('change', () => {
+      const light = $('themeSwitch').checked;
+      store.set('oscarTheme', light ? 'light' : null); applyTheme(light);
+    });
+    applyTheme(store.get('oscarTheme') === 'light');
 
     // ---------- toast and connection badge ----------
     let toastT;
