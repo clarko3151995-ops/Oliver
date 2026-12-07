@@ -119,9 +119,13 @@
       $('startMsg').textContent = 'Loading the receipt finder (about 10 MB the first time)…';
       try {
         const [stream] = await Promise.all([DEMO ? demoStream() : navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }), loadCv()]);
+          // the sharpest video the phone gives (pictures come from video frames); phones that can't do 4K fall back by themselves
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } }, audio: false }), loadCv()]);
         video.srcObject = stream;
         await video.play();
+        const track = !DEMO && stream.getVideoTracks()[0];
+        if (track && track.getCapabilities && (track.getCapabilities().focusMode || []).includes('continuous'))
+          track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
       } catch (e) {
         $('startBtn').disabled = false; $('startMsg').className = 'err';
         $('startMsg').textContent = e && e.name === 'NotAllowedError'
@@ -159,7 +163,7 @@
         quad = found && found.pts.map((p) => ({ x: p.x * vw / SMALL, y: p.y * vw / SMALL }));
         if (mode === 'regular') regularStep(); else longStep();
         draw();
-        $('speed').textContent = Math.round(performance.now() - t0) + ' ms';
+        $('speed').textContent = vw + ' × ' + vh + ' · ' + Math.round(performance.now() - t0) + ' ms';
       }
       setTimeout(tick, Math.max(0, 80 - (performance.now() - t0)));
     }
