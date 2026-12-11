@@ -1,7 +1,7 @@
 // Keeps the Oscar app's own files on the phone so it opens with no signal.
 // Scans are never handled here; the page queues them itself. Bump VERSION when the app files change.
-const VERSION = 'oscar-v11';
-const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
+const VERSION = 'oscar-v12';
+const FILES = ['./', 'index.html', 'books.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
