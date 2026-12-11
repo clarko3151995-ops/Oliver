@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Oscar app self-test</title>
+<style>
+  :root { color-scheme: dark; --bg: #0b1220; --card: #141d2e; --text: #e8ecf3; --muted: #9aa6b8; --ok: #4ade80; --bad: #f87171; --gold: #d69e2e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  main { display: flex; gap: 1.25rem; padding: 1rem; flex-wrap: wrap; justify-content: center; }
+  .side { flex: 1 1 320px; max-width: 520px; }
+  h1 { font-size: 1.3rem; margin: 0 0 .25rem; }
+  p { margin: .25rem 0 .75rem; color: var(--muted); }
+  button { font: inherit; font-weight: 600; padding: .7rem 1.2rem; border-radius: .7rem; border: none; background: var(--gold); color: #111; cursor: pointer; min-height: 44px; }
+  button:disabled { opacity: .6; cursor: default; }
+  #sum { font-weight: 700; margin: .75rem 0; color: var(--text); }
+  #sum.ok { color: var(--ok); } #sum.bad { color: var(--bad); }
+  ol { padding-left: 1.4rem; margin: 0; }
+  li { margin: .35rem 0; }
+  li.ok::marker { color: var(--ok); } li.bad { color: var(--bad); }
+  li small { display: block; color: var(--muted); }
+  iframe { width: 390px; height: 760px; max-width: 100%; border: 1px solid #2a3550; border-radius: 1rem; background: #000; }
+</style>
+</head>
+<body>
+<main>
+  <div class="side">
+    <h1>Oscar app self-test</h1>
+    <p>Runs the real app on the right with a pretend Oscar and made-up books. It never contacts the real Oscar, never uses a real PIN, and doesn't touch this device's saved PIN or scan queue.</p>
+    <button type="button" id="run">Run the self-test</button>
+    <div id="sum" role="status"></div>
+    <ol id="out"></ol>
+  </div>
+  <iframe id="app" title="The Oscar app under test"></iframe>
+</main>
+<script>
+// shortcut: covers the books screens and sign-in with a pretend Oscar; the camera, a real scan and the real Oscar need a real phone test.
+
+// Runs first inside the app frame, before the app's own scripts: cuts the app off from this device's storage and from the network.
+function harness() {
+  const blocked = () => { throw new Error('blocked in the self-test'); };
+  // The app's own fallbacks then keep the PIN, settings and the scan queue in memory only.
+  Object.defineProperty(window, 'localStorage', { get: blocked, configurable: true });
+  Object.defineProperty(window, 'indexedDB', { get: blocked, configurable: true });
+  if (navigator.serviceWorker) navigator.serviceWorker.register = () => Promise.resolve();
+  window.confirm = () => true;
+  window.TEST = { calls: [], downloads: [], shares: [], failList: false };
+  navigator.canShare = () => true;
+  navigator.share = async (d) => { TEST.shares.push(d); };
+  HTMLAnchorElement.prototype.click = function () { if (this.hasAttribute('download')) TEST.downloads.push(this.getAttribute('download')); };
+  const d = (n) => { const x = new Date(); x.setDate(x.getDate() - n); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+  const F = window.FAKE = {
+    role: 'Owner', person: 'Clark',
+    txns: [
+      { id: 'T1', type: 'Expense', date: d(0), amount: 52.30, party: 'Meijer', category: 'Split', payment: 'Debit card', user: 'Clark', receipt: true, reviewed: false, deductible: true, notes: 'Shop supplies', cats: { Supplies: 30, Food: 19.3, Tax: 3 } },
+      { id: 'T2', type: 'Income', date: d(1), amount: 450, party: 'Smith Family', category: 'Services', payment: 'Check', user: 'Clark', receipt: false, reviewed: true, deductible: null, notes: '', cats: null },
+      { id: 'T3', type: 'Expense', date: d(3), amount: 1200, party: 'Joe Plow', category: 'Contract labor', payment: 'Check', user: 'Mark', receipt: false, reviewed: false, deductible: true, notes: 'Snow plowing', cats: { 'Contract labor': 1200 } },
+      { id: 'T4', type: 'Expense', date: d(5), amount: 42.10, party: "Sam's Club", category: 'Food', payment: 'Credit card', user: 'Mark', receipt: true, reviewed: true, deductible: false, notes: '', cats: { Food: 42.1 } },
+      { id: 'T5', type: 'Expense', date: d(20), amount: 900, party: 'Joe Plow', category: 'Contract labor', payment: 'Bank transfer', user: 'Clark', receipt: true, reviewed: true, deductible: true, notes: '', cats: { 'Contract labor': 900 } },
+      { id: 'T6', type: 'Expense', date: d(40), amount: 300, party: 'Joe Plow', category: 'Contract labor', payment: 'PayPal or Venmo', user: 'Clark', receipt: true, reviewed: true, deductible: true, notes: '', cats: { 'Contract labor': 300 } },
+      { id: 'T7', type: 'Income', date: d(45), amount: 2000, party: 'Lake <b>HOA</b>', category: 'Services', payment: 'Bank transfer', user: 'Clark', receipt: true, reviewed: false, deductible: null, notes: '', cats: null }
+    ],
+    settings: { payment_methods: ['Cash', 'Check', 'Debit card', 'Credit card', 'Bank transfer', 'PayPal or Venmo', 'Other'], income_categories: ['Sales', 'Services', 'Other income'],
+      nondeductible: [], clients: ['Smith Family'], budget: [{ category: 'Food', amount: 10 }, { category: 'Supplies', amount: 500 }],
+      contractors: [{ name: 'Joe Plow', payee: 'Person', corporation: false, attorney: false, w9: false, last4: '1234' }], thresholds: {} },
+    users: [{ person: 'Clark', role: 'Owner', active: true }, { person: 'Mark', role: 'User', active: true }]
+  };
+  const cats = ['Supplies', 'Food', 'Contract labor', 'Fuel'];
+  // The pretend Oscar: every request the app makes lands here, whatever address it was meant for.
+  window.fetch = async (url, opts) => {
+    const p = Object.fromEntries(opts && opts.body ? opts.body : []); TEST.calls.push(p);
+    let a;
+    if (p.action === 'list' && TEST.failList) throw new TypeError('Failed to fetch');
+    if (p.action === 'hello') a = { ok: true, customer: 'Demo Lawn & Snow Co.', person: F.person, role: F.role, scans: { used: 37, allowance: 250 }, categories: cats, lists: F.settings };
+    else if (p.action === 'list') a = { ok: true, txns: F.role === 'User' ? F.txns.filter((t) => t.user === F.person) : F.txns };
+    else if (p.action === 'settings') a = Object.assign({ ok: true }, F.settings);
+    else if (p.action === 'users') a = { ok: true, users: F.users };
+    else if (p.action === 'useradd') { F.users.push({ person: p.person, role: p.role, active: true }); a = { ok: true, done: true, pin: '482915', users: F.users }; }
+    else if (p.action === 'setlist') { F.settings[p.name] = JSON.parse(p.value); a = Object.assign({ ok: true, done: true }, F.settings); }
+    else if (p.action === 'txn') { const t = F.txns.find((x) => x.id === p.id); a = { ok: true, txn: Object.assign({}, t), items: t.type === 'Income' ? [] : Object.entries(t.cats).map(([c, v]) => ({ name: c + ' item', quantity: 1, unit_price: v, line_total: v, category: c })), image: '', categories: cats }; }
+    else if (p.action === 'txnedit') { const t = F.txns.find((x) => x.id === p.id); if (p.reviewed) t.reviewed = p.reviewed === '1'; if (p.total) { t.amount = +p.total; t.party = p.vendor; t.date = p.date; } a = { ok: true, done: true, txn: Object.assign({}, t, { cats: undefined }) }; }
+    else if (p.action === 'pdf') a = { ok: true, pdf: btoa('%PDF-1.4 self-test'), name: p.name + '.pdf' };
+    else a = { ok: false, error: 'pretend Oscar: no answer for ' + p.action };
+    return { ok: true, json: async () => JSON.parse(JSON.stringify(a)) };
+  };
+  window.fetch.selfTest = true;
+}
+
+// Runs inside the app frame after it loads, so it can reach the app's own names (store, go, books, ...).
+async function checks() {
+  const R = parent.selfTestReport;
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function until(fn, ms) { const end = Date.now() + (ms || 4000); while (Date.now() < end) { try { const v = fn(); if (v) return v; } catch (e) { /* not there yet */ } await wait(50); } return null; }
+  const txt = (id) => ($(id) ? $(id).textContent : '');
+  const rows = () => [...document.querySelectorAll('#txList .tx')];
+  const btn = (root, label) => [...root.querySelectorAll('button')].find((b) => b.textContent.trim() === label);
+  const panel = () => $('panelIn');
+  const fieldIn = (root, label) => { const l = [...root.querySelectorAll('label')].find((x) => x.textContent.trim() === label); return l && document.getElementById(l.htmlFor); };
+  const calls = (action) => TEST.calls.filter((c) => c.action === action);
+  async function check(name, fn) {
+    try { const why = await fn(); R(name, !why, why || ''); } catch (e) { R(name, false, e.message); }
+  }
+  async function signIn(role, person) {
+    FAKE.role = role; FAKE.person = person;
+    store.set(PIN_KEY, 'test-only');
+    const r = await call({ action: 'hello', pin: 'test-only' });
+    store.set(CUSTOMER_KEY, r.customer); remember(r);
+    booksSignedOut(); showForm();
+    await until(() => booksState !== 'loading'); // let the Dashboard's first load land before the next check
+  }
+  const tab = (name) => document.querySelector('.tab[data-page="' + name + '"]').click();
+
+  await check('Kept away from this device: no saved storage, no real Oscar', () => {
+    let reached = false; try { localStorage.length; reached = true; } catch (e) { /* blocked, as it should be */ }
+    if (reached) return 'the app could reach this device\'s saved storage';
+    if (!window.fetch.selfTest) return 'the real network was not swapped out';
+  });
+
+  await check('Sign in: banner shows the business, then who is signed in', async () => {
+    await signIn('Owner', 'Clark');
+    if (txt('bizName') !== 'Demo Lawn & Snow Co.') return 'banner name is "' + txt('bizName') + '"';
+    if (txt('personName') !== 'Clark') return 'person is "' + txt('personName') + '"';
+  });
+
+  await check('Transactions: the last 2 weeks, newest first, with tags', async () => {
+    tab('transactions');
+    if (!await until(() => rows().length)) return 'no transactions showed';
+    const names = rows().map((r) => r.querySelector('b').textContent);
+    if (names.join('|') !== 'Meijer|Smith Family|Joe Plow|Sam\'s Club') return 'got ' + names.join(', ');
+    if (!document.querySelector('#txList .tag')) return 'no "Missing receipt" or "Not reviewed" tag';
+    if (!/Food, Supplies|Supplies, Food/.test(rows()[0].textContent)) return 'a split receipt doesn\'t list its categories';
+  });
+
+  await check('Search finds "plow"', async () => {
+    $('txSearch').value = 'plow'; $('txSearch').dispatchEvent(new Event('input'));
+    const n = rows().length; const name = n ? rows()[0].querySelector('b').textContent : '';
+    $('txSearch').value = ''; $('txSearch').dispatchEvent(new Event('input'));
+    if (n !== 1 || name !== 'Joe Plow') return n + ' rows, first "' + name + '"';
+  });
+
+  await check('See All Transactions shows all 7', async () => {
+    $('txAll').click();
+    const n = rows().length, title = txt('txTitle');
+    $('txBack').click();
+    if (n !== 7) return n + ' rows';
+    if (title !== 'All Transactions') return 'title "' + title + '"';
+  });
+
+  await check('Filter: Missing Receipt', async () => {
+    $('txFilter').click();
+    const s = fieldIn(panel(), 'Receipt'); if (!s) return 'no Receipt choice in the filter panel';
+    s.value = 'missing'; s.dispatchEvent(new Event('change'));
+    btn(panel(), 'Apply').click();
+    const names = rows().map((r) => r.querySelector('b').textContent).join('|');
+    const note = txt('txFnote');
+    txF = Object.assign({}, NOF); drawTx();
+    if (names !== 'Smith Family|Joe Plow') return 'got ' + names;
+    if (!/Missing Receipt/.test(note)) return 'no "Filtered: Missing Receipt" note';
+  });
+
+  await check('Open a transaction: details, lines and the Reviewed switch', async () => {
+    rows()[0].click();
+    if (!await until(() => panel().querySelector('dl.kv'))) return 'the details didn\'t open';
+    if (!/Split: /.test(panel().textContent)) return 'category doesn\'t say Split with its categories';
+    const sw = $('swreviewed'); if (!sw) return 'no Reviewed switch';
+    sw.click();
+    if (!await until(() => calls('txnedit').some((c) => c.id === 'T1' && c.reviewed === '1'))) return 'Reviewed wasn\'t sent to Oscar';
+  });
+
+  await check('Edit, then Save', async () => {
+    btn(panel(), 'Edit').click();
+    if ($('scanForm').hidden) return 'the editor didn\'t open';
+    $('saveBtn').click();
+    if (!await until(() => calls('txnedit').some((c) => c.id === 'T1' && c.total))) return 'Save didn\'t send the edit (' + txt('formMsg') + ')';
+    if (!await until(() => /Saved/.test(txt('toast')))) return 'no "Saved" message';
+  });
+
+  await check('Dashboard: this month\'s Income, Expenses and Left', async () => {
+    tab('dashboard');
+    if (!await until(() => document.querySelectorAll('#dash .kpi').length === 3)) return 'no Income, Expenses and Left boxes';
+    if (!/Where the money went/.test(txt('dash'))) return 'no "Where the money went"';
+  });
+
+  await check('Budget: over budget shows in red', async () => {
+    btn($('dash'), 'Budget').click();
+    if (!await until(() => /Over by/.test(txt('dash')))) return 'Food is over its $10 budget but no "Over by" showed';
+    btn($('dash'), 'Summary').click();
+  });
+
+  await check('Reports: monthly list, PDF view, CSV and PDF download', async () => {
+    tab('reports');
+    if (!await until(() => document.querySelectorAll('#rep .rep-row').length)) return 'no monthly reports';
+    document.querySelector('#rep .rep-row').click();
+    btn($('rep'), 'PDF view').click();
+    if (!document.querySelector('#rep .paper')) return 'no PDF view';
+    btn($('rep'), 'Download CSV (Excel or Google Sheets)').click();
+    if (!TEST.downloads.some((f) => /\.csv$/.test(f))) return 'no CSV file';
+    btn($('rep'), 'Download PDF').click();
+    if (!await until(() => TEST.downloads.some((f) => /\.pdf$/.test(f)))) return 'no PDF file';
+    if (!calls('pdf').length) return 'Oscar wasn\'t asked for the PDF';
+  });
+
+  await check('Reports are safe: names can\'t inject code, CSV formulas are blocked', () => {
+    const box = document.createElement('div');
+    box.innerHTML = reportDoc({ name: 'All', F: NOF }, FAKE.txns, totals(FAKE.txns));
+    if (box.querySelector('b')) return 'a name with <b> became real HTML';
+    if (csvCell('=SUM(A1)') !== '\'=SUM(A1)') return 'a formula wasn\'t blocked';
+    if (csvCell('-12.50') !== '-12.50') return 'a negative amount was changed';
+    if (reportCsv([]).indexOf('Date,Type,Vendor or Client') !== 0) return 'the CSV headings are wrong';
+  });
+
+  await check('Settings: all 7 cards, and the 1099 list adds up', async () => {
+    go('settings');
+    if (!await until(() => document.querySelectorAll('#bizSet .card').length >= 7)) return document.querySelectorAll('#bizSet .card').length + ' cards';
+    // Expected by hand from the made-up books: check and bank payments to Joe Plow in the 1099 year; PayPal is left out (1099-K).
+    const want = FAKE.txns.filter((t) => t.party === 'Joe Plow' && t.date.slice(0, 4) === String(tenYear) && !/paypal|card/i.test(t.payment)).reduce((s, t) => s + t.amount, 0);
+    const t = txt('bizSet');
+    if (!/Joe Plow/.test(t)) return 'Joe Plow isn\'t in the 1099 list';
+    if (want && t.indexOf(money(want)) < 0) return 'expected ' + money(want) + ' for Joe Plow';
+    if (want >= 2000 && !/Needs a 1099/.test(t)) return 'Joe Plow is over the line but not flagged';
+  });
+
+  await check('Add a user: the PIN shows once and isn\'t kept on the device', async () => {
+    if (!await until(() => btn($('bizSet'), 'Add a user'))) return 'no Add a user button';
+    btn($('bizSet'), 'Add a user').click();
+    fieldIn(panel(), 'Name').value = 'Dana';
+    btn(panel(), 'Save').click();
+    const pin = await until(() => panel().querySelector('.pin-show'));
+    if (!pin || pin.textContent !== '482915') return 'the new PIN didn\'t show';
+    if (JSON.stringify(memory).indexOf('482915') >= 0) return 'the new PIN was saved on the device';
+    btn(panel(), 'Done').click();
+  });
+
+  await check('A User login sees only their own, and no business screens', async () => {
+    const before = TEST.calls.length;
+    await signIn('User', 'Mark');
+    if (txt('personName') !== 'Mark') return 'banner shows "' + txt('personName') + '"';
+    tab('transactions');
+    if (!await until(() => rows().length)) return 'no transactions showed';
+    const users = rows().map((r) => r.querySelector('b').textContent).join('|');
+    if (users !== 'Joe Plow|Sam\'s Club') return 'Mark sees ' + users;
+    tab('dashboard');
+    if (!/for the owner and admins/.test(txt('dash'))) return 'Mark can see the Dashboard';
+    tab('reports');
+    if (!/for the owner and admins/.test(txt('rep'))) return 'Mark can see Reports';
+    await wait(200);
+    const asked = TEST.calls.slice(before).map((c) => c.action).filter((a) => ['settings', 'users'].includes(a));
+    if (asked.length) return 'the app asked Oscar for ' + asked.join(', ');
+  });
+
+  await check('No signal to Oscar: a clear message, and Try again recovers', async () => {
+    await signIn('Owner', 'Clark');
+    TEST.failList = true; booksSignedOut(); store.set(BOOKS_KEY, null);
+    tab('transactions');
+    if (!await until(() => /Couldn't reach Oscar/.test(txt('txList')))) return 'no "Couldn\'t reach Oscar" message';
+    TEST.failList = false;
+    btn($('txList'), 'Try again').click();
+    if (!await until(() => rows().length)) return 'Try again didn\'t bring the transactions back';
+  });
+
+  await check('Sign out: banner goes back to Oscar', async () => {
+    showPin(false);
+    if (txt('bizName') !== 'Oscar' || txt('personName') !== '') return 'banner still shows "' + txt('bizName') + ' ' + txt('personName') + '"';
+    showForm();
+  });
+
+  parent.selfTestDone();
+}
+
+const out = document.getElementById('out'), sum = document.getElementById('sum'), run = document.getElementById('run');
+let passed = 0, failed = 0;
+window.selfTestReport = (name, ok, why) => {
+  ok ? passed++ : failed++;
+  const li = document.createElement('li'); li.className = ok ? 'ok' : 'bad';
+  li.textContent = (ok ? '✓ ' : '✗ ') + name;
+  if (!ok) { const s = document.createElement('small'); s.textContent = why; li.append(s); }
+  out.append(li); sum.textContent = passed + ' passed, ' + failed + ' failed so far…';
+};
+window.selfTestDone = () => {
+  sum.textContent = failed ? failed + ' failed, ' + passed + ' passed' : 'All ' + passed + ' passed';
+  sum.className = failed ? 'bad' : 'ok';
+  run.disabled = false; run.textContent = 'Run it again';
+};
+run.addEventListener('click', async () => {
+  run.disabled = true; passed = 0; failed = 0; out.replaceChildren(); sum.className = ''; sum.textContent = 'Loading the app…';
+  try {
+    const html = await (await fetch('index.html', { cache: 'no-store' })).text();
+    const tag = (code) => '<scr' + 'ipt>' + code + '</scr' + 'ipt>';
+    const frame = document.getElementById('app');
+    frame.onload = () => {
+      const s = frame.contentDocument.createElement('script');
+      s.textContent = '(' + checks.toString() + ')().catch((e) => { parent.selfTestReport("The test itself broke", false, e.message); parent.selfTestDone(); });';
+      setTimeout(() => frame.contentDocument.body.append(s), 300);
+    };
+    frame.srcdoc = html.replace(/<head>/i, '<head>' + tag('(' + harness.toString() + ')();'));
+  } catch (e) {
+    sum.textContent = 'Couldn\'t load the app: ' + e.message; sum.className = 'bad'; run.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
