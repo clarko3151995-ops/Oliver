@@ -68,8 +68,9 @@
     }
     .banner-in { max-width: 560px; margin: 0 auto; height: 56px; display: flex; align-items: center; gap: .6rem; }
     .banner-in > svg { width: 30px; height: 30px; flex: none; border-radius: 7px; }
-    .banner h1 { font-family: var(--serif); font-weight: 500; font-size: 1.3rem; line-height: 1; flex: none; }
-    .banner .who { color: var(--gold); font-size: .95rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* business name, then who is signed in; a long business name is cut with … so the person's name still fits */
+    .banner h1 { font-family: var(--serif); font-weight: 500; font-size: 1.3rem; line-height: 1.15; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .banner .who { color: var(--gold); font-size: .95rem; flex: none; max-width: 35%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .net { margin-left: auto; font-size: .85rem; font-weight: 600; padding: 3px 10px; border-radius: 99px; background: var(--coral-tint); color: var(--coral); white-space: nowrap; }
     .icon-btn { flex: none; margin-left: auto; width: 44px; height: 44px; display: grid; place-items: center; background: none; border: none; border-radius: .7rem; color: var(--text); cursor: pointer; }
     .net:not([hidden]) + .icon-btn { margin-left: 0; }
@@ -301,8 +302,8 @@
     <div class="banner-in">
       <!-- Oscar icon (B1): the O is three amber dashes (Morse O = - - -), with a receipt strip -->
       <svg viewBox="0 0 200 200" aria-hidden="true"><rect width="200" height="200" rx="44" fill="#14213D"/><g transform="translate(-5 5)"><circle cx="100" cy="95" r="55" fill="none" stroke="#B7791F" stroke-width="22" stroke-dasharray="97.2 18" transform="rotate(-80.5 100 95)"/><path d="M100 139 H168 L174 143.4 L168 147.8 L174 152.2 L168 156.6 L174 161 H100 Z" fill="#F7F3EA"/></g></svg>
-      <h1>Oscar</h1>
-      <span class="who" id="customerName"></span>
+      <h1 id="bizName">Oscar</h1>
+      <span class="who" id="personName"></span>
       <!-- shown only with no signal, so it says something when it's there -->
       <span class="net" id="net" role="status" hidden>No signal</span>
       <button type="button" class="icon-btn" id="settingsBtn" aria-label="Settings" aria-pressed="false">
@@ -599,6 +600,12 @@
       if (r.role) store.set(ROLE_KEY, r.role);
       if (r.person) store.set(PERSON_KEY, r.person);
       if (r.lists) store.set(LISTS_KEY, JSON.stringify(r.lists));
+      if (store.get(PIN_KEY) && !document.body.classList.contains('nopin')) showWho();
+    }
+    // the banner: the business's name, then who is signed in (plain "Oscar" on the PIN screen)
+    function showWho() {
+      $('bizName').textContent = store.get(CUSTOMER_KEY) || 'Oscar';
+      $('personName').textContent = store.get(PERSON_KEY) || '';
     }
     const lists = () => { let l = {}; try { l = JSON.parse(store.get(LISTS_KEY) || '{}'); } catch (e) { l = {}; }
       return { payment_methods: l.payment_methods || ['Cash', 'Check', 'Debit card', 'Credit card', 'Bank transfer', 'PayPal or Venmo', 'Other'],
@@ -1043,6 +1050,7 @@
       $('pinCancel').hidden = !store.get(PIN_KEY); // a way back when changing a PIN that works
       form.hidden = true; $('chooser').hidden = true; cur = null; $('history').style.display = 'none';
       document.body.classList.add('nopin');
+      $('bizName').textContent = 'Oscar'; $('personName').textContent = '';
       $('pinCard').style.display = 'flex';
       $('pinInput').focus();
     }
@@ -1050,7 +1058,7 @@
       $('pinCard').style.display = 'none';
       $('history').style.display = 'flex';
       document.body.classList.remove('nopin');
-      $('customerName').textContent = store.get(CUSTOMER_KEY) || '';
+      showWho();
       $('signedInTo').textContent = store.get(CUSTOMER_KEY) || 'your business';
       go('dashboard');
     }
