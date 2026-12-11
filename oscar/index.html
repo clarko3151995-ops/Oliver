@@ -228,6 +228,71 @@
     .mini { background: var(--card-hi); color: var(--text); border: 1px solid var(--hair); border-radius: .6rem; font: inherit; font-weight: 600; font-size: .95rem; padding: 0 1rem; min-height: 44px; cursor: pointer; }
     .h-empty { color: var(--muted); }
     .h-head { display: flex; justify-content: space-between; align-items: center; }
+
+    /* the books (books.js): transaction rows, the Dashboard, Reports and Business settings */
+    #dash, #rep, #bizSet, .tx-list { display: flex; flex-direction: column; gap: .9rem; }
+    .tx-list { gap: 0; }
+    .tools { display: flex; gap: .6rem; }
+    .tools input { flex: 1; }
+    input[type="search"], input[type="number"] { background: var(--bg); border: 1px solid var(--hair); border-radius: .65rem; color: var(--text); padding: .8rem 1rem; font-size: 1.05rem; outline: none; width: 100%; min-width: 0; min-height: 48px; font-family: inherit; }
+    .fnote { color: var(--gold); font-weight: 600; display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+    .tx-list { list-style: none; display: flex; flex-direction: column; }
+    .tx-day { color: var(--muted); font-size: .9rem; font-weight: 700; padding: .9rem 0 .35rem; }
+    .tx { width: 100%; display: grid; grid-template-columns: 1fr auto; gap: .15rem .75rem; text-align: left; background: var(--card); color: var(--text); border: 1px solid var(--hair); border-radius: .9rem; padding: .8rem 1rem; margin-bottom: .5rem; font: inherit; cursor: pointer; min-height: 56px; }
+    .tx:hover { background: var(--card-hi); }
+    .tx:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+    .tx b { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tx .amt { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+    .tx .amt.in { color: var(--accent-text); }
+    .tx .sub { color: var(--muted); font-size: .92rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tx .sub.wrap { white-space: normal; grid-column: 1 / -1; }
+    .tags { grid-column: 1 / -1; display: flex; gap: .4rem; flex-wrap: wrap; }
+    .tag { font-size: .85rem; font-weight: 700; padding: 1px 9px; border-radius: 99px; background: var(--coral-tint); color: var(--coral); }
+    .tag.soft { background: var(--card-hi); color: var(--muted); }
+    .state { color: var(--muted); display: flex; align-items: center; gap: .6rem; padding: .5rem 0; }
+    .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--card); border: 1px solid var(--hair); border-radius: .8rem; padding: 4px; gap: 4px; }
+    .seg button { background: none; border: 0; border-radius: .6rem; color: var(--muted); font: inherit; font-weight: 700; min-height: 44px; cursor: pointer; }
+    .seg button[aria-pressed="true"] { background: var(--amber); color: var(--on-amber); }
+    .seg button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+    .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; }
+    .kpi { background: var(--card); border: 1px solid var(--hair); border-radius: 1rem; padding: .8rem; display: flex; flex-direction: column; gap: .2rem; min-width: 0; }
+    .kpi span { color: var(--muted); font-size: .9rem; font-weight: 600; }
+    .kpi b { font-size: clamp(.95rem, 4vw, 1.15rem); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .kpi b.neg { color: var(--coral); }
+    .bars { list-style: none; display: flex; flex-direction: column; gap: .8rem; }
+    .bars li { display: flex; flex-direction: column; gap: .3rem; }
+    .bar-top { display: flex; justify-content: space-between; gap: .75rem; font-variant-numeric: tabular-nums; }
+    .bar-top span:last-child { color: var(--muted); white-space: nowrap; }
+    .bar { height: 8px; border-radius: 99px; background: var(--card-hi); overflow: hidden; }
+    .bar i { display: block; height: 100%; background: var(--amber); border-radius: 99px; }
+    .bar.over i { background: var(--coral); }
+    .card h3 { font-size: 1.05rem; }
+    .muted { color: var(--muted); }
+    .btn-row { display: flex; gap: .6rem; flex-wrap: wrap; }
+    .btn-row > * { flex: 1 1 8rem; }
+    .kv { display: grid; grid-template-columns: auto 1fr; gap: .45rem 1rem; }
+    .kv dt { color: var(--muted); }
+    .kv dd { text-align: right; overflow-wrap: anywhere; }
+    .opts { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+    .opts > *, .opts input, .opts select { min-width: 0; width: 100%; }
+    .chips { display: flex; gap: .5rem; flex-wrap: wrap; }
+    .chip { display: inline-flex; align-items: center; background: var(--card-hi); border: 1px solid var(--hair); border-radius: 99px; overflow: hidden; }
+    .chip button { background: none; border: 0; color: var(--text); font: inherit; font-weight: 600; min-height: 44px; padding: 0 .9rem; cursor: pointer; }
+    .chip button + button { color: var(--muted); padding: 0 .8rem; border-left: 1px solid var(--hair); }
+    .edit-list { list-style: none; display: flex; flex-direction: column; gap: .5rem; }
+    .edit-list li { display: flex; gap: .5rem; align-items: center; }
+    .edit-list input[type="text"], .edit-list input[type="number"] { flex: 1; }
+    .edit-list .lbl { flex: 1; }
+    .edit-list .del { width: 2.75rem; height: 48px; flex: none; background: transparent; border: 1px solid var(--hair); border-radius: .6rem; color: var(--muted); font-size: 1.3rem; cursor: pointer; }
+    .check { display: flex; align-items: center; gap: .75rem; min-height: 44px; font-weight: 600; }
+    .check input { width: 22px; height: 22px; accent-color: var(--amber); }
+    .pin-show { font-size: 2rem; font-weight: 800; letter-spacing: .15em; text-align: center; font-variant-numeric: tabular-nums; -webkit-user-select: text; user-select: text; }
+    .rep-row { width: 100%; display: flex; justify-content: space-between; gap: .75rem; align-items: center; background: var(--card); color: var(--text); border: 1px solid var(--hair); border-radius: .9rem; padding: .8rem 1rem; font: inherit; text-align: left; cursor: pointer; min-height: 56px; margin-bottom: .5rem; }
+    .rep-row span { color: var(--muted); font-size: .92rem; font-variant-numeric: tabular-nums; text-align: right; }
+    .rep-row:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+    /* the PDF view: a sheet of paper, the same in light and dark */
+    .paper { background: #FFFFFF; color: #111827; border-radius: .5rem; padding: 1.25rem; overflow-x: auto; box-shadow: 0 6px 18px rgba(0, 0, 0, .25); -webkit-user-select: text; user-select: text; }
+    .note-1099 { background: var(--tint); border-radius: .8rem; padding: .75rem 1rem; color: var(--text); }
     [hidden] { display: none !important; }
   </style>
 </head>
@@ -261,17 +326,24 @@
 
     <section class="page" id="page-dashboard" hidden>
       <h2>Dashboard</h2>
-      <div class="card soon"><p><b>Coming soon</b>This month's income and expenses, and how you stand against your budget.</p></div>
+      <div id="dash"></div>
     </section>
 
     <section class="page" id="page-transactions" hidden>
-      <h2>Transactions</h2>
-      <p class="soon">Full transactions with search and filters are coming. For now, here's what was scanned on this device.</p>
+      <button type="button" class="link back" id="txBack" hidden>← Last 2 weeks</button>
+      <h2 id="txTitle">Transactions</h2>
+      <div class="tools">
+        <input type="search" id="txSearch" placeholder="Search" aria-label="Search transactions" autocomplete="off">
+        <button type="button" class="mini" id="txFilter">Filter</button>
+      </div>
+      <p class="fnote" id="txFnote" hidden></p>
       <section class="card history" id="history">
-        <div class="h-head"><h2>Recent scans</h2><button type="button" class="mini" id="retryBtn" hidden>Send now</button></div>
+        <div class="h-head"><h2>On this device</h2><button type="button" class="mini" id="retryBtn" hidden>Send now</button></div>
         <ul id="historyList"></ul>
         <p class="h-empty" id="historyEmpty">Nothing scanned yet. Tap Scan to add a receipt.</p>
       </section>
+      <div id="txList"></div>
+      <button type="button" class="btn quiet" id="txAll">See All Transactions</button>
     </section>
 
     <section class="page" id="page-trips" hidden>
@@ -281,7 +353,7 @@
 
     <section class="page" id="page-reports" hidden>
       <h2>Reports</h2>
-      <div class="card soon"><p><b>Coming soon</b>A report for each month that you can download or share as a PDF.</p></div>
+      <div id="rep"></div>
     </section>
 
     <section class="page" id="page-settings" hidden>
@@ -296,10 +368,8 @@
       <div class="card">
         <div class="set-row"><span>Scans this month</span><b id="scanCount">–</b></div>
       </div>
-      <div class="card soon">
-        <p><b>Coming soon</b></p>
-        <ul class="soon-list"><li>Business name and logo</li><li>Categories and payment methods</li><li>Clients, users and permissions</li><li>Budget</li><li>Contractors and 1099s</li></ul>
-      </div>
+      <div id="bizSet"></div>
+      <div class="card soon"><p><b>Coming later</b>Business name and logo.</p></div>
     </section>
 
   </div>
@@ -322,12 +392,16 @@
       <p class="reading" id="reading" role="status"><span class="spin" aria-hidden="true"></span>Reading receipt</p>
       <div class="edit" id="edit">
         <p class="why" id="why" hidden></p>
-        <div class="field"><label for="vendor">Store</label><input type="text" id="vendor" maxlength="120" autocomplete="off"></div>
+        <div class="field" id="typeField"><label for="txType">Type</label>
+          <select id="txType"><option value="Expense">Expense (money out)</option><option value="Income">Income (money in)</option></select></div>
+        <div class="field"><label for="vendor" id="vendorLabel">Store</label><input type="text" id="vendor" maxlength="120" autocomplete="off"></div>
+        <datalist id="clientList"></datalist>
         <div class="row2">
           <div class="field"><label for="date">Date</label><input type="date" id="date"></div>
           <div class="field"><label for="total">Total</label><input type="text" id="total" inputmode="decimal" autocomplete="off" placeholder="0.00"></div>
         </div>
         <div class="field" id="catField"><label for="category">Category</label><select id="category"></select></div>
+        <div class="field" id="payField"><label for="payment">Payment method</label><select id="payment"></select></div>
         <div id="linesBox">
           <div class="head" aria-hidden="true"><span>Qty</span><span>Price each</span></div>
           <ul class="lines" id="lines"></ul>
@@ -359,6 +433,9 @@
     </div>
   </div>
 
+  <!-- one panel for a transaction, the filters, a report and each business setting (books.js fills it) -->
+  <div class="sheet" id="panel" hidden role="dialog" aria-modal="true" aria-labelledby="panelTitle"><div class="sheet-in" id="panelIn"></div></div>
+
   <button type="button" class="ctx" id="ctxBtn" hidden></button>
 
   <nav class="tabbar" aria-label="Pages">
@@ -383,6 +460,9 @@
     const NOTE_KEY = 'oscarNoteDraft';  // v9 and older kept a half-typed note here; only cleared now
     const CATS_KEY = 'oscarCategories'; // the business's categories, so a receipt can be edited with no signal
     const SCANS_KEY = 'oscarScans';     // { used, allowance } this month, from Oscar
+    const ROLE_KEY = 'oscarRole', PERSON_KEY = 'oscarPerson'; // Owner, Admin or User, and who this login is
+    const LISTS_KEY = 'oscarLists';     // payment methods, income categories, clients (for entering with no signal)
+    const BOOKS_KEY = 'oscarBooks';     // the last transactions list seen, for looking with no signal
     const TAX = 'Tax';
     const HISTORY_MAX = 20;
     const MAX_SIDE = 1600;      // longest edge in pixels after resizing
@@ -489,6 +569,7 @@
         return li;
       }));
       $('historyEmpty').style.display = list.length ? 'none' : 'block';
+      $('history').hidden = !list.length; // the books list below says the rest
     }
 
     // ---------- talking to Oscar ----------
@@ -507,7 +588,7 @@
       if (s.stage === 'read') return Object.assign({ action: 'read', pin, scan_id: s.id, image: s.image, mime_type: 'image/jpeg' }, moreParts(s));
       if (s.stage === 'save') {
         const d = s.draft || {};
-        return Object.assign({ action: 'save', pin, scan_id: s.id, mime_type: 'image/jpeg', model: d.model || '', subtotal: d.subtotal || 0,
+        return Object.assign({ action: s.kind === 'income' ? 'income' : 'save', pin, scan_id: s.id, mime_type: 'image/jpeg', model: d.model || '', subtotal: d.subtotal || 0,
           unclear: JSON.stringify(d.unclear || []) }, s.edits, s.kind === 'hand' ? { kind: 'hand' } : {}, s.image ? { image: s.image } : {}, moreParts(s));
       }
       return { action: 'scan', pin, scan_id: s.id, image: s.image, mime_type: 'image/jpeg', note: s.note };
@@ -515,7 +596,13 @@
     function remember(r) {
       if (r.scans) store.set(SCANS_KEY, JSON.stringify(r.scans));
       if (Array.isArray(r.categories) && r.categories.length) store.set(CATS_KEY, JSON.stringify(r.categories));
+      if (r.role) store.set(ROLE_KEY, r.role);
+      if (r.person) store.set(PERSON_KEY, r.person);
+      if (r.lists) store.set(LISTS_KEY, JSON.stringify(r.lists));
     }
+    const lists = () => { let l = {}; try { l = JSON.parse(store.get(LISTS_KEY) || '{}'); } catch (e) { l = {}; }
+      return { payment_methods: l.payment_methods || ['Cash', 'Check', 'Debit card', 'Credit card', 'Bank transfer', 'PayPal or Venmo', 'Other'],
+        income_categories: l.income_categories || ['Sales', 'Services', 'Other income'], clients: l.clients || [], nondeductible: l.nondeductible || [] }; };
 
     let sending = false;
     async function flush() {
@@ -569,6 +656,7 @@
               const what = readOut(r.message);
               toast(what ? '✓ In the books: ' + what : '✓ Got it. It\'s in the books.');
             }
+            if (typeof booksChanged === 'function') booksChanged();
           } else if (r.retry) {
             setHistory(s.id, { status: 'queued', detail: r.error }); break;
           } else {
@@ -703,11 +791,15 @@
         $('longMore').textContent = n ? 'Add the next part' : 'Take the first part';
         $('longMore').classList.toggle('quiet', n >= 2);
       }
+      const saved = /^txn/.test(cur.kind); // a transaction already in the books, opened to edit (books.js)
       $('linesBox').hidden = hand; $('catField').hidden = !hand;
-      $('sheetTitle').hidden = !hand && !long; $('sheetTitle').textContent = long ? 'Long receipt' : 'Enter it by hand';
-      $('addPhoto').hidden = !hand || !!cur.image;
-      $('laterBtn').hidden = hand || long;
-      $('deleteBtn').textContent = hand || long ? 'Cancel' : 'Delete';
+      $('typeField').hidden = !hand || saved;
+      $('payField').hidden = mode === 'reading' || long;
+      $('sheetTitle').hidden = !hand && !long && !saved;
+      $('sheetTitle').textContent = saved ? 'Edit transaction' : long ? 'Long receipt' : 'Enter it by hand';
+      $('addPhoto').hidden = !hand || !!cur.image || saved;
+      $('laterBtn').hidden = hand || long || saved;
+      $('deleteBtn').textContent = hand || long || saved ? 'Cancel' : 'Delete';
       form.hidden = false;
       form.scrollTop = 0;
     }
@@ -723,15 +815,29 @@
     const cats = () => { try { return JSON.parse(store.get(CATS_KEY) || '[]'); } catch (e) { return []; } };
     let categories = [];
 
+    // Expense or Income (by hand): the name box, its suggestions and the category list follow it
+    function setType(type, category) {
+      const income = type === 'Income';
+      $('txType').value = income ? 'Income' : 'Expense';
+      $('vendorLabel').textContent = income ? 'Client (who paid you)' : 'Store';
+      if (income) $('vendor').setAttribute('list', 'clientList'); else $('vendor').removeAttribute('list');
+      $('clientList').replaceChildren(...lists().clients.map((c) => new Option(c)));
+      const sel = $('category'); sel.textContent = '';
+      sel.append(new Option('Choose a category…', ''));
+      (income ? lists().income_categories : categories).forEach((c) => sel.append(new Option(c, c, false, c === category)));
+    }
+    $('txType').addEventListener('change', () => { setType($('txType').value, ''); updateSum(); });
     function fill(d, note) {
       categories = d.categories && d.categories.length ? d.categories : cats();
       $('why').textContent = (d.reasons || []).join('; '); $('why').hidden = !(d.reasons || []).length;
       $('vendor').value = d.vendor || '';
       $('date').value = d.date || '';
       $('total').value = d.total > 0 ? Number(d.total).toFixed(2) : '';
-      const sel = $('category'); sel.textContent = '';
-      sel.append(new Option('Choose a category…', ''));
-      categories.forEach((c) => sel.append(new Option(c, c, false, c === d.category)));
+      setType(d.type, d.category);
+      const pay = $('payment'); pay.textContent = '';
+      pay.append(new Option('Not set', ''));
+      const methods = lists().payment_methods;
+      methods.concat(d.payment && methods.indexOf(d.payment) < 0 ? [d.payment] : []).forEach((m) => pay.append(new Option(m, m, false, m === d.payment)));
       $('lines').textContent = '';
       (d.items || []).forEach(addLine);
       if (!(d.items || []).length) addLine();
@@ -740,8 +846,9 @@
       updateSum();
     }
     function openDraft(s) {
-      cur = { id: s.id, kind: s.kind === 'hand' ? 'hand' : 'scan', image: s.image || '', more: s.more || [], show: 0 };
-      fill(s.draft || {}, s.note);
+      const hand = s.kind === 'hand' || s.kind === 'income';
+      cur = { id: s.id, kind: hand ? 'hand' : 'scan', image: s.image || '', more: s.more || [], show: 0 };
+      fill(Object.assign({ type: s.kind === 'income' ? 'Income' : 'Expense' }, s.draft || {}), s.note);
       sheetMode(cur.kind === 'hand' ? 'hand' : 'edit');
       if (!(Number(s.draft && s.draft.total) > 0)) $('total').focus();
     }
@@ -766,14 +873,14 @@
     // what's typed on the screen, in the draft's shape (kept by "Not now" and after a turned-down Save)
     function screenDraft() {
       const total = num($('total').value);
-      return { vendor: $('vendor').value.trim(), date: $('date').value, total: isNaN(total) ? 0 : total, category: $('category').value,
+      return { vendor: $('vendor').value.trim(), date: $('date').value, total: isNaN(total) ? 0 : total, category: $('category').value, payment: $('payment').value,
         items: readLines().map((l) => Object.assign({}, l.value, { unit_price: isNaN(l.value.unit_price) ? '' : l.value.unit_price })) };
     }
     function editsAsDraft(s) {
       const e = s.edits || {};
       let items = s.draft && s.draft.items;
       try { if (e.items) items = JSON.parse(e.items); } catch (x) { /* keep the read lines */ }
-      return { vendor: e.vendor, date: e.date, total: Number(e.total) || 0, category: e.category, items: items || [] };
+      return { vendor: e.vendor, date: e.date, total: Number(e.total) || 0, category: e.category, payment: e.payment, items: items || [] };
     }
 
     $('preview').addEventListener('click', () => $('preview').classList.toggle('big'));
@@ -787,7 +894,7 @@
       toast(reading ? 'Oscar keeps reading it. It\'ll wait on Transactions under Not saved yet.' : 'It\'s on Transactions under Not saved yet.');
     });
     $('deleteBtn').addEventListener('click', async () => {
-      if (!cur.id) { closeSheet(); return; } // a hand entry not saved: nothing to delete
+      if (!cur.id || /^txn/.test(cur.kind)) { closeSheet(); return; } // a hand entry not saved, or an edit: nothing to delete
       if (await deleteOne(cur.id)) closeSheet();
     });
     // Enter in a box mustn't Save half a receipt
@@ -856,7 +963,7 @@
     function problem(hand) {
       let first = '', count = 0;
       const flag = (el, msg) => { el.classList.add('missing'); el.setAttribute('aria-invalid', 'true'); count++; if (!first) first = msg; };
-      if (!$('vendor').value.trim()) flag($('vendor'), 'Type the store name.');
+      if (!$('vendor').value.trim()) flag($('vendor'), $('txType').value === 'Income' && hand ? 'Type who paid you.' : 'Type the store name.');
       if (!$('date').value) flag($('date'), 'Pick the receipt\'s date.');
       const total = num($('total').value);
       if (!(total > 0)) flag($('total'), 'Type the total.');
@@ -902,14 +1009,16 @@
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!cur) return;
-      const hand = cur.kind === 'hand';
+      const hand = cur.kind === 'hand' || cur.kind === 'txninc';
       const p = problem(hand);
       if (p) { $('formMsg').textContent = p; $('formMsg').hidden = false; (form.querySelector('.missing') || $('formMsg')).focus(); return; }
-      const edits = { vendor: $('vendor').value.trim(), date: $('date').value, total: String(num($('total').value)), note: noteInput.value.trim() };
+      const edits = { vendor: $('vendor').value.trim(), date: $('date').value, total: String(num($('total').value)), note: noteInput.value.trim(), payment: $('payment').value };
       if (hand) edits.category = $('category').value; else edits.items = JSON.stringify(readLines().map((l) => l.value));
-      let s = cur.id ? await DB.get(cur.id) : { id: newId(), at: new Date().toISOString(), kind: 'hand', image: cur.image };
+      if (/^txn/.test(cur.kind)) { saveEdit(cur.id, edits); return; } // already in the books: changed right away (books.js)
+      const income = hand && $('txType').value === 'Income';
+      let s = cur.id ? await DB.get(cur.id) : { id: newId(), at: new Date().toISOString(), kind: income ? 'income' : 'hand', image: cur.image };
       if (!s) { closeSheet(); toast('That receipt is no longer saved here.', true); return; }
-      if (hand) s.image = cur.image;
+      if (hand) { s.image = cur.image; s.kind = income ? 'income' : 'hand'; }
       Object.assign(s, { stage: 'save', edits, note: edits.note });
       await DB.put(s);
       setHistory(s.id, { at: s.at, note: s.note, status: 'queued', detail: '' });
@@ -969,7 +1078,8 @@
       const waiting = (await DB.all()).length;
       if (waiting) { toast(waiting + (waiting === 1 ? ' receipt is' : ' receipts are') + ' still on this device. Save, send or delete ' + (waiting === 1 ? 'it' : 'them') + ' on the Transactions page first.', true); return; }
       if (!confirm('Sign out of ' + (store.get(CUSTOMER_KEY) || 'Oscar') + ' on this device? You\'ll need your PIN to sign back in.')) return;
-      [PIN_KEY, CUSTOMER_KEY, HISTORY_KEY, NOTE_KEY, CATS_KEY, SCANS_KEY].forEach((k) => store.set(k, null));
+      [PIN_KEY, CUSTOMER_KEY, HISTORY_KEY, NOTE_KEY, CATS_KEY, SCANS_KEY, ROLE_KEY, PERSON_KEY, LISTS_KEY, BOOKS_KEY].forEach((k) => store.set(k, null));
+      if (typeof booksSignedOut === 'function') booksSignedOut();
       noteInput.value = ''; renderHistory(); showPin(false);
     });
 
@@ -997,6 +1107,7 @@
       $('settingsBtn').setAttribute('aria-pressed', String(name === 'settings'));
       $('ctxBtn').hidden = !CTX[name]; $('ctxBtn').textContent = CTX[name] || '';
       window.scrollTo(0, 0);
+      if (typeof onPage === 'function') onPage(name); // books.js draws the page
     }
     let lastPage = 'dashboard';
     document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => {
@@ -1010,7 +1121,8 @@
     $('settingsBack').addEventListener('click', () => go(lastPage));
     $('ctxBtn').addEventListener('click', () => {
       if (CTX[page] === 'Add Transaction') chooser(true);
-      else toast((CTX[page] === 'Add Trip' ? 'Trips are' : 'Reports are') + ' coming soon.');
+      else if (CTX[page] === 'Add Report' && typeof addReport === 'function') addReport();
+      else toast('Trips are coming later.');
     });
 
     // ---------- light or dark (dark unless chosen) ----------
@@ -1040,7 +1152,9 @@
     // ---------- start ----------
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
     renderHistory(); net();
-    if (store.get(PIN_KEY)) { showForm(); if (!store.get(CATS_KEY)) refreshInfo(); } else showPin(false);
+    if (store.get(PIN_KEY)) { showForm(); if (!store.get(CATS_KEY) || !store.get(ROLE_KEY)) refreshInfo(); } else showPin(false);
   </script>
+  <!-- the books: Transactions, filters, Dashboard, Reports and Business settings (redesign Phases 3–9) -->
+  <script src="books.js"></script>
 </body>
 </html>
