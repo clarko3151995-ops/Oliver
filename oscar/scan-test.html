@@ -104,9 +104,9 @@
     const CV_URL = 'https://docs.opencv.org/4.10.0/opencv.js';
     const DEMO = location.hash === '#demo';
     const SMALL = 320;        // width the receipt finder looks at
-    const STILL_MS = 1000;    // regular: how long the outline must hold still before it takes the picture
+    const STILL_MS = 700;     // regular: how long the outline must hold still before it takes the picture
     const PIECE_W = 800;      // long: width of each piece (iPhone canvases stop at about 16 MP, so the joined picture stays small)
-    const MAX_PIECES = 8;
+    const MAX_PIECES = 16;    // 16 × 800 px wide stays under iPhone's 16 MP canvas limit (about 800 × 12,000 at most)
     const video = $('video'), overlay = $('overlay'), octx = overlay.getContext('2d');
     const small = document.createElement('canvas'), sctx = small.getContext('2d', { willReadFrequently: true });
     let mode = 'regular', running = false, found = null, quad = null, lastQuad = null, stillSince = 0, still = 0;
@@ -168,37 +168,98 @@
       setTimeout(tick, Math.max(0, 80 - (performance.now() - t0)));
     }
 
-    // The receipt is the biggest white shape: score each pixel for white (bright and colourless, so a light beige
-    // counter scores low), split high from low, take the largest outline, fit 4 corners.
+    // The receipt is the big light patch with no edges. Stone, carpet and wood are full of little edges; paper has
+    // none apart from its print, even in a hand's shadow or warm lamp light (colour can't tell those from a counter).
+    // Clark's granite test, 2026-12-11: the old "white and colourless" finder took lit stone and lost shadowed paper.
     function findReceipt() {
-      const W = small.width, H = small.height, px = sctx.getImageData(0, 0, W, H).data;
-      const gray = new cv.Mat(H, W, cv.CV_8UC1), bin = new cv.Mat(), cs = new cv.MatVector(), hier = new cv.Mat();
-      const k = cv.Mat.ones(5, 5, cv.CV_8U), k3 = cv.Mat.ones(3, 3, cv.CV_8U), g = gray.data;
+      const W = small.width, H = small.height;
+      const src = cv.imread(small), gray = new cv.Mat(), e = new cv.Mat(), bin = new cv.Mat(), cs = new cv.MatVector(), hier = new cv.Mat(), hull = new cv.Mat();
+      const kd = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(3, 3)), ko = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(7, 7));
       try {
-        for (let i = 0, j = 0; j < g.length; i += 4, j++) {
-          const r = px[i], gr = px[i + 1], b = px[i + 2], mn = Math.min(r, gr, b), mx = Math.max(r, gr, b);
-          g[j] = Math.max(0, mn - (mx - mn));
-        }
-        cv.GaussianBlur(gray, gray, new cv.Size(5, 5), 0);
-        cv.threshold(gray, bin, 0, 255, cv.THRESH_BINARY + cv.THRESH_OTSU);
-        cv.morphologyEx(bin, bin, cv.MORPH_OPEN, k3);     // drop white specks in stone or wood
-        cv.morphologyEx(bin, bin, cv.MORPH_CLOSE, k);     // fill the gaps the print leaves
+        cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
+        cv.GaussianBlur(gray, gray, new cv.Size(7, 7), 0);
+        cv.Canny(gray, e, 15, 45);
+        cv.dilate(e, e, kd);
+        cv.bitwise_not(e, bin);
+        // not dark either: a smooth dark table has no edges
+        const gd = gray.data, bd = bin.data, hist = new Uint32Array(256);
+        for (let j = 0; j < gd.length; j++) hist[gd[j]]++;
+        let top = 255; for (let n = 0; top > 0 && (n += hist[top]) < gd.length * 0.03; top--);
+        const lim = top * 0.35;
+        for (let j = 0; j < gd.length; j++) if (gd[j] < lim) bd[j] = 0;
+        cv.morphologyEx(bin, bin, cv.MORPH_OPEN, ko);     // drop the small smooth gaps between specks in stone
+        joinBands(bin, W, H);
         cv.findContours(bin, cs, hier, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
         let best = -1, bestA = 0;
         for (let i = 0; i < cs.size(); i++) { const c = cs.get(i), a = cv.contourArea(c); c.delete(); if (a > bestA) { bestA = a; best = i; } }
         const frac = bestA / (W * H);
         if (best < 0 || frac < 0.05 || frac > 0.97) return null;
-        const c = cs.get(best), approx = new cv.Mat();
-        cv.approxPolyDP(c, approx, 0.02 * cv.arcLength(c, true), true);
-        const pts = approx.rows === 4 && cv.isContourConvex(approx)
-          ? [0, 1, 2, 3].map((i) => ({ x: approx.data32S[i * 2], y: approx.data32S[i * 2 + 1] }))
-          : cv.RotatedRect.points(cv.minAreaRect(c));
-        approx.delete(); c.delete();
+        const c = cs.get(best), rr = cv.minAreaRect(c);
+        cv.convexHull(c, hull, false, true);
+        c.delete();
+        const pts = sidesOf(hull, rr) || cv.RotatedRect.points(rr);
         const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y), m = 3;
         const x0 = Math.min(...xs), x1 = Math.max(...xs);
-        return { pts: order(pts), frac, x0, x1, width: (x1 - x0) / W,
+        return { pts: order(pts), frac, x0, x1, width: (x1 - x0) / W, bottom: Math.max(...ys) / H,
           l: x0 <= m, r: x1 >= W - m, t: Math.min(...ys) <= m, b: Math.max(...ys) >= H - m };
-      } finally { gray.delete(); bin.delete(); cs.delete(); hier.delete(); k.delete(); k3.delete(); }
+      } finally { [src, gray, e, bin, cs, hier, hull, kd, ko].forEach((x) => x.delete()); }
+    }
+
+    // Lines of print cut the paper into bands. Keep the biggest patch, join each big patch stacked just above or below
+    // it with about the same left or right side, and clear everything else.
+    function joinBands(bin, W, H) {
+      const lab = new cv.Mat(), st = new cv.Mat(), ce = new cv.Mat();
+      try {
+        const n = cv.connectedComponentsWithStats(bin, lab, st, ce, 8, cv.CV_32S), S = st.data32S;
+        const box = (i) => ({ x0: S[i * 5], y0: S[i * 5 + 1], x1: S[i * 5] + S[i * 5 + 2], y1: S[i * 5 + 1] + S[i * 5 + 3], a: S[i * 5 + 4] });
+        let big = 0;
+        for (let i = 1; i < n; i++) if (!big || box(i).a > box(big).a) big = i;
+        const keep = new Uint8Array(n);
+        if (big) keep[big] = 1;
+        for (let b = big && box(big), grew = !!big; grew;) {
+          grew = false;
+          for (let i = 1; i < n; i++) {
+            const c = box(i);
+            if (keep[i] || c.a < 0.004 * W * H) continue;
+            const overlap = Math.min(b.x1, c.x1) - Math.max(b.x0, c.x0), gap = Math.max(c.y0 - b.y1, b.y0 - c.y1);
+            const sameSide = Math.abs(c.x0 - b.x0) < 0.12 * W || Math.abs(c.x1 - b.x1) < 0.12 * W;
+            if (overlap > 0.6 * Math.min(b.x1 - b.x0, c.x1 - c.x0) && sameSide && gap < 0.08 * H) {
+              keep[i] = 1; grew = true;
+              b = { x0: Math.min(b.x0, c.x0), y0: Math.min(b.y0, c.y0), x1: Math.max(b.x1, c.x1), y1: Math.max(b.y1, c.y1) };
+            }
+          }
+        }
+        const L = lab.data32S, d = bin.data;
+        for (let j = 0; j < d.length; j++) d[j] = keep[L[j]] ? 255 : 0;
+      } finally { lab.delete(); st.delete(); ce.delete(); }
+    }
+
+    // The paper's 4 sides: each straight stretch of the outline votes for the side it lies along; each side is its
+    // longest stretch, extended; the corners are where the sides cross. So a corner lost in shadow is still found
+    // from the lit parts of its two sides. null when a side is missing (then the caller fits a plain rectangle).
+    function sidesOf(hull, rr) {
+      const n = hull.rows, P = [];
+      for (let i = 0; i < n; i++) P.push({ x: hull.data32S[i * 2], y: hull.data32S[i * 2 + 1] });
+      const a = rr.angle * Math.PI / 180, u = { x: Math.cos(a), y: Math.sin(a) }, v = { x: -u.y, y: u.x };
+      const best = [null, null, null, null];
+      for (let i = 0; i < n; i++) {
+        const p = P[i], q = P[(i + 1) % n], dx = q.x - p.x, dy = q.y - p.y, len = Math.hypot(dx, dy);
+        if (len < 4) continue;
+        const au = Math.abs(dx * u.x + dy * u.y) / len, av = Math.abs(dx * v.x + dy * v.y) / len;
+        if (Math.max(au, av) < 0.94) continue;      // slanted: a cut-off corner, not a side
+        const mx = (p.x + q.x) / 2 - rr.center.x, my = (p.y + q.y) / 2 - rr.center.y;
+        const k = au > av ? (mx * v.x + my * v.y > 0 ? 2 : 3) : (mx * u.x + my * u.y > 0 ? 0 : 1);
+        if (!best[k] || len > best[k].len) best[k] = { p, q, len };
+      }
+      if (best.some((s) => !s)) return null;
+      const cross = (s, t) => {
+        const d = (s.p.x - s.q.x) * (t.p.y - t.q.y) - (s.p.y - s.q.y) * (t.p.x - t.q.x);
+        if (Math.abs(d) < 1e-6) return null;
+        const e = s.p.x * s.q.y - s.p.y * s.q.x, f = t.p.x * t.q.y - t.p.y * t.q.x;
+        return { x: (e * (t.p.x - t.q.x) - (s.p.x - s.q.x) * f) / d, y: (e * (t.p.y - t.q.y) - (s.p.y - s.q.y) * f) / d };
+      };
+      const out = [cross(best[0], best[2]), cross(best[2], best[1]), cross(best[1], best[3]), cross(best[3], best[0])];
+      return out.every(Boolean) ? out : null;
     }
 
     // top-left, top-right, bottom-right, bottom-left
@@ -210,13 +271,16 @@
     // ---------- regular ----------
     function regularStep() {
       const f = found, diag = Math.hypot(camW(), camH());
-      const moved = quad && lastQuad ? Math.max(...quad.map((p, i) => Math.hypot(p.x - lastQuad[i].x, p.y - lastQuad[i].y))) / diag : 1;
+      const jump = (a, b) => Math.max(...a.map((p, i) => Math.hypot(p.x - b[i].x, p.y - b[i].y))) / diag;
+      // smooth out the outline's small shake from look to look, so "hold still" can finish (it used to restart)
+      if (quad && lastQuad && jump(quad, lastQuad) < 0.05) quad = quad.map((p, i) => ({ x: (p.x + 2 * lastQuad[i].x) / 3, y: (p.y + 2 * lastQuad[i].y) / 3 }));
+      const moved = quad && lastQuad ? jump(quad, lastQuad) : 1;
       lastQuad = quad;
       still = 0;
       if (!f) { stillSince = 0; return hint('Point at a receipt. A darker surface behind it helps.'); }
       if (f.l || f.r || f.t || f.b) { stillSince = 0; return hint('Move back so the whole receipt shows'); }
       if (f.frac < 0.12) { stillSince = 0; return hint('Move closer'); }
-      if (moved > 0.015) { stillSince = 0; return hint('Hold still'); }
+      if (moved > 0.02) { stillSince = 0; return hint('Hold still'); }
       if (!stillSince) stillSince = performance.now();
       still = Math.min(1, (performance.now() - stillSince) / STILL_MS);
       hint('Hold still…', still);
@@ -264,8 +328,11 @@
       }
       const last = long.pieces[long.pieces.length - 1];
       if (long.y - last.y >= 0.5 * long.pieceH) addPiece();
-      // the bottom of the paper is in view (the receipt runs off the top but not the bottom): that's the end
-      const atEnd = f && f.t && !f.b && long.y > 0.3 * long.pieceH;
+      // the bottom of the paper is in view (the receipt runs off the top but not the bottom) for about half a second,
+      // at about the width it started: that's the end. One odd look used to end it early (Clark's test, 2026-12-11).
+      const endSeen = f && f.t && !f.b && f.bottom < 0.95 && long.y > 0.3 * long.pieceH && (!long.width || f.width > 0.75 * long.width);
+      long.endLooks = endSeen ? (long.endLooks || 0) + 1 : 0;
+      const atEnd = long.endLooks >= 6;
       if (atEnd || long.pieces.length >= MAX_PIECES) finishLong(atEnd ? 'stopped by itself at the bottom' : 'stopped at ' + MAX_PIECES + ' pieces');
     }
 
@@ -273,7 +340,7 @@
       const f = found, W = small.width;
       // the strip of the picture to follow: the receipt's width if it was found, else the middle of the screen
       const x0 = f ? f.x0 + (f.x1 - f.x0) * 0.08 : W * 0.2, x1 = f ? f.x1 - (f.x1 - f.x0) * 0.08 : W * 0.8;
-      long = { pieces: [], y: 0, v: 0, band: [x0, x1], prof: profileOf(sctx, W, small.height, [x0, x1]), pieceH: 0, crop: f ? [f.x0, f.x1] : null };
+      long = { pieces: [], y: 0, v: 0, band: [x0, x1], prof: profileOf(sctx, W, small.height, [x0, x1]), pieceH: 0, crop: f ? [f.x0, f.x1] : null, width: f && f.width };
       addPiece();
       long.pieceH = long.pieces[0].c.height;
       $('shutter').classList.add('rec'); $('shutter').setAttribute('aria-label', 'Stop');
@@ -287,9 +354,8 @@
       const prev = long.pieces[long.pieces.length - 1];
       let y = 0;
       if (prev) {   // line it up against the last piece directly, so small errors don't add up
-        const guess = long.y - prev.y, w = 0.04 * c.height;
-        const r = bestShift(prev.prof, prof, Math.round(guess - w), Math.round(guess + w), 0);
-        y = prev.y + (r ? r.s : guess);
+        const guess = long.y - prev.y, s = matchShift(prev.c, c, guess, band);
+        y = prev.y + (s == null ? guess : s);
       }
       long.pieces.push({ c, prof, y });
       long.y = y;
@@ -357,6 +423,26 @@
         if (!best || cost < best.cost) best = { s, cost };
       }
       return best;
+    }
+
+    // How far down the paper cur starts compared with prev (rows of prev), by finding a strip of cur's print in prev.
+    // A picture match sees the letters; the row-brightness match it replaced mixed up look-alike lines (Clark's
+    // Meijer test, 2026-12-11: joins skipped or repeated about 3 lines). null when nothing matches well.
+    function matchShift(prevC, curC, guess, band) {
+      const h = curC.height, x0 = Math.max(0, Math.round(band[0])), bw = Math.min(curC.width, Math.round(band[1])) - x0;
+      const t0 = Math.round(0.1 * h), th = Math.round(0.25 * h), win = Math.round(0.12 * h);
+      const lo = Math.max(0, Math.round(guess) + t0 - win), hi = Math.min(h, Math.round(guess) + t0 + th + win);
+      if (hi - lo < th + 8 || bw < 40) return null;
+      const read = (c, y, hh) => {
+        const m = cv.matFromImageData(c.getContext('2d', { willReadFrequently: true }).getImageData(x0, y, bw, hh)), g = new cv.Mat();
+        cv.cvtColor(m, g, cv.COLOR_RGBA2GRAY); m.delete(); return g;
+      };
+      const tpl = read(curC, t0, th), area = read(prevC, lo, hi - lo), res = new cv.Mat();
+      try {
+        cv.matchTemplate(area, tpl, res, cv.TM_CCOEFF_NORMED);
+        const mm = cv.minMaxLoc(res);
+        return mm.maxVal < 0.5 ? null : lo + mm.maxLoc.y - t0;
+      } finally { tpl.delete(); area.delete(); res.delete(); }
     }
 
     // ---------- shared ----------
