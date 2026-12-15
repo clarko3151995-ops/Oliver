@@ -71,6 +71,7 @@
     /* business name, then who is signed in; a long business name is cut with … so the person's name still fits */
     .banner h1 { font-family: var(--serif); font-weight: 500; font-size: 1.3rem; line-height: 1.15; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .banner .who { color: var(--gold); font-size: .95rem; flex: none; max-width: 35%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .banner h1:empty, .banner .who:empty { display: none; }
     .net { margin-left: auto; font-size: .85rem; font-weight: 600; padding: 3px 10px; border-radius: 99px; background: var(--coral-tint); color: var(--coral); white-space: nowrap; }
     .icon-btn { flex: none; margin-left: auto; width: 44px; height: 44px; display: grid; place-items: center; background: none; border: none; border-radius: .7rem; color: var(--text); cursor: pointer; }
     .net:not([hidden]) + .icon-btn { margin-left: 0; }
@@ -516,7 +517,7 @@
     const LISTS_KEY = 'oscarLists';     // payment methods, income categories, clients (for entering with no signal)
     const BOOKS_KEY = 'oscarBooks';     // the last transactions list seen, for looking with no signal
     // v14, an accountant: her email (PIN_KEY then holds her master PIN), the client she is in, and her client list
-    const ACCT_KEY = 'oscarAcct', CLIENT_KEY = 'oscarClient', CLIENTS_KEY = 'oscarClients', ACCT_NAME_KEY = 'oscarAcctName';
+    const ACCT_KEY = 'oscarAcct', CLIENT_KEY = 'oscarClient', CLIENTS_KEY = 'oscarClients', ACCT_NAME_KEY = 'oscarAcctName', ACCT_FIRM_KEY = 'oscarAcctFirm';
     const TAX = 'Tax';
     const HISTORY_MAX = 20;
     const MAX_SIDE = 1600;      // longest edge in pixels after resizing
@@ -659,9 +660,9 @@
       if (r.attention && typeof showAttention === 'function') showAttention(r.attention); // acct.js: the badge
       if (store.get(PIN_KEY) && !document.body.classList.contains('nopin')) showWho();
     }
-    // the banner: the business's name, then who is signed in (plain "Oscar" on the PIN screen)
+    // the banner: the business's name, then who is signed in (plain "Oscar" on the PIN screen); a blank one is hidden
     function showWho() {
-      $('bizName').textContent = store.get(CUSTOMER_KEY) || 'Oscar';
+      $('bizName').textContent = store.get(CUSTOMER_KEY) || '';
       $('personName').textContent = store.get(PERSON_KEY) || '';
     }
     const lists = () => { let l = {}; try { l = JSON.parse(store.get(LISTS_KEY) || '{}'); } catch (e) { l = {}; }
@@ -1151,7 +1152,7 @@
       const acct = store.get(ACCT_KEY);
       if (!confirm('Sign out of ' + (acct ? 'Oscar' : store.get(CUSTOMER_KEY) || 'Oscar') + ' on this device? You\'ll need your ' + (acct ? 'master PIN' : 'PIN') + ' to sign back in.')) return;
       [PIN_KEY, CUSTOMER_KEY, HISTORY_KEY, NOTE_KEY, CATS_KEY, SCANS_KEY, ROLE_KEY, PERSON_KEY, LISTS_KEY, BOOKS_KEY,
-        ACCT_KEY, CLIENT_KEY, CLIENTS_KEY, ACCT_NAME_KEY].forEach((k) => store.set(k, null));
+        ACCT_KEY, CLIENT_KEY, CLIENTS_KEY, ACCT_NAME_KEY, ACCT_FIRM_KEY].forEach((k) => store.set(k, null));
       if (typeof booksSignedOut === 'function') booksSignedOut();
       if ('clearAppBadge' in navigator) navigator.clearAppBadge().catch(() => {});
       noteInput.value = ''; renderHistory(); showPin(false);
