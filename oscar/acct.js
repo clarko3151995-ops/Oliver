@@ -240,12 +240,12 @@ async function handoff(c, year, btn) {
   finally { btn.disabled = false; btn.textContent = label; }
 }
 
-// Phase 10: add a client; the owner's PIN shows once, for her to tell them herself
+// Phase 10: add a client; the owner's PIN shows once here, and v14.2 also emails it to the owner (Clark 2026-12-15)
 function addClient() {
   const biz = h('input', { type: 'text', maxlength: 80, autocomplete: 'off' }), type = h('input', { type: 'text', maxlength: 80, placeholder: 'Like pressure washing service' });
   const owner = h('input', { type: 'text', maxlength: 60, autocomplete: 'off' }), email = h('input', { type: 'text', inputmode: 'email', autocapitalize: 'off', maxlength: 120 });
   const msg = h('p', { class: 'msg error', hidden: true, role: 'alert' });
-  openPanel('Add a client', [h('p', { class: 'muted', text: 'Oscar makes their folders and sheet, starts them on your category list, shares the sheet with the owner (Google emails them), and gives you the owner\'s PIN. Takes about half a minute.' }),
+  openPanel('Add a client', [h('p', { class: 'muted', text: 'Oscar makes their folders and sheet, starts them on your category list, shares it with the owner, and emails them the app link and their PIN. Takes about half a minute.' }),
     field('Business name', biz), field('What kind of business', type), field('Owner\'s name', owner), field('Owner\'s email', email), msg,
     h('button', { type: 'button', class: 'btn', text: 'Add the client', onclick: async (e) => {
       const btn = e.target; btn.disabled = true; btn.textContent = 'Setting it up…'; msg.hidden = true;
@@ -254,7 +254,8 @@ function addClient() {
         if (r.done === false) { msg.textContent = r.message; msg.hidden = false; return; }
         saveJ(CLIENTS_KEY, r.clients); fillPicker(); dash = null;
         openPanel(r.customer + ' is set up', [h('p', { text: r.owner + '\'s PIN:' }), h('p', { class: 'pin-show', text: r.pin }),
-          h('p', { class: 'note-1099', text: 'Tell ' + r.owner + ' this PIN yourself, in person or by phone. It won\'t show again, and Oscar never emails it.' }),
+          h('p', { class: 'note-1099', text: r.emailed ? 'Oscar emailed ' + r.owner + ' this PIN with the app link. It won\'t show here again, so write it down if you want a copy.'
+            : 'Oscar couldn\'t email ' + r.owner + '. Tell them this PIN yourself, in person or by phone. It won\'t show again.' }),
           h('p', { class: 'muted', text: r.shared === false ? 'Oscar couldn\'t share the sheet with ' + r.owner + '. Ask Servo Labs to share it.' : 'Their sheet is shared with ' + r.owner + '; Google emails them the link.' }),
           h('button', { type: 'button', class: 'btn', text: 'Done', onclick: () => { closePanel(); loadDash(true); } })], () => { closePanel(); loadDash(true); });
       } catch (err) { msg.textContent = err.message; msg.hidden = false; }
