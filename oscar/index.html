@@ -284,7 +284,12 @@
     .edit-list li { display: flex; gap: .5rem; align-items: center; }
     .edit-list input[type="text"], .edit-list input[type="number"] { flex: 1; }
     .edit-list .lbl { flex: 1; }
-    .edit-list .del { width: 2.75rem; height: 48px; flex: none; background: transparent; border: 1px solid var(--hair); border-radius: .6rem; color: var(--muted); font-size: 1.3rem; cursor: pointer; }
+    .edit-list .del { width: 2.75rem; height: 48px; flex: none; background: var(--coral-tint); border: 2px solid var(--coral); border-radius: .6rem; color: var(--coral); font-size: 1.5rem; font-weight: 800; line-height: 1; cursor: pointer; }
+    .edit-list .del:hover { background: var(--coral); color: var(--bg); }
+    .card-head { display: flex; justify-content: space-between; align-items: center; gap: .75rem; }
+    .cat-view { list-style: none; display: flex; flex-direction: column; }
+    .cat-view li { display: flex; flex-direction: column; gap: .15rem; padding: .7rem 0; border-top: 1px solid var(--hair); }
+    .cat-top { display: flex; justify-content: space-between; align-items: center; gap: .75rem; }
     .check { display: flex; align-items: center; gap: .75rem; min-height: 44px; font-weight: 600; }
     .check input { width: 22px; height: 22px; accent-color: var(--amber); }
     .pin-show { font-size: 2rem; font-weight: 800; letter-spacing: .15em; text-align: center; font-variant-numeric: tabular-nums; -webkit-user-select: text; user-select: text; }
