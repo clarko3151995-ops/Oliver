@@ -60,7 +60,12 @@ async function unlockFromLink(code) {
 function keepAcct(r) {
   acctInfo = r.accountant || acctInfo; acctCats = r.categories || acctCats;
   if (r.clients) saveJ(CLIENTS_KEY, r.clients);
-  if (acctInfo) store.set(ACCT_NAME_KEY, acctInfo.name);
+  if (acctInfo) { store.set(ACCT_NAME_KEY, acctInfo.name || ''); store.set(ACCT_FIRM_KEY, acctInfo.firm || ''); }
+  if (document.body.classList.contains('acct-home')) acctBanner();
+}
+// her banner: firm, then her name; a blank one is hidden so nothing leaves a gap (Clark 2026-12-15)
+function acctBanner() {
+  $('bizName').textContent = store.get(ACCT_FIRM_KEY) || ''; $('personName').textContent = store.get(ACCT_NAME_KEY) || '';
 }
 async function refreshAcct() {
   if (!navigator.onLine || refreshAcct.busy) return;
@@ -82,7 +87,7 @@ function goHome(view) {
   if (acctView !== 'settings') catsEditing = false; // leaving settings drops unsaved category edits
   document.body.classList.add('acct-home');
   $('clientBar').hidden = true;
-  $('bizName').textContent = 'Oscar'; $('personName').textContent = store.get(ACCT_NAME_KEY) || '';
+  acctBanner();
   go('clients');
   $('settingsBtn').setAttribute('aria-pressed', String(acctView === 'settings'));
   if (!acctInfo) refreshAcct();
