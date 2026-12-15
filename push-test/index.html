@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Oscar Push Test</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#05080F">
+<style>
+  :root { --page:#05080F; --card:#0D192E; --text:#F7F3EA; --muted:#B9B3A6; --amber:#D97706; --gold:#D6B88D; --coral:#E05A47; --ok:#4CAF7A; }
+  @media (prefers-color-scheme: light) {
+    :root { --page:#F7F3EA; --card:#FFFFFF; --text:#0D192E; --muted:#4A5568; --gold:#8A6A2F; --ok:#2E7D4F; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--page); color:var(--text); font:16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+         padding: max(16px, env(safe-area-inset-top)) 16px 32px; }
+  main { max-width: 520px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 4px 0 4px; }
+  p.lead { color: var(--muted); margin: 0 0 16px; }
+  .card { background: var(--card); border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; }
+  .row { display:flex; justify-content:space-between; gap:12px; padding:6px 0; }
+  .row b { font-weight:600; }
+  .good { color: var(--ok); } .bad { color: var(--coral); } .wait { color: var(--gold); }
+  button { min-height:44px; border:0; border-radius:10px; padding:10px 16px; font:inherit; font-weight:600; cursor:pointer; }
+  .primary { background: var(--amber); color:#fff; width:100%; }
+  .secondary { background: transparent; color: var(--gold); border:1px solid var(--gold); }
+  button:disabled { opacity:.5; cursor:default; }
+  textarea { width:100%; min-height:96px; background:var(--page); color:var(--text); border:1px solid var(--muted); border-radius:8px; padding:8px; font:12px/1.4 ui-monospace, monospace; }
+  .btns { display:flex; gap:10px; flex-wrap:wrap; margin-top:10px; }
+  #note { color: var(--gold); }
+  #log { font-size:14px; color: var(--muted); white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Push test</h1>
+  <p class="lead">Checks that Oscar can send an alert to this device, even with the app closed. Nothing here touches your books.</p>
+
+  <div class="card" id="status">
+    <div class="row"><span>Set up</span><b id="sConfig">…</b></div>
+    <div class="row"><span>Opened from Home Screen</span><b id="sInstalled">…</b></div>
+    <div class="row"><span>Notifications possible here</span><b id="sSupport">…</b></div>
+    <div class="row"><span>Allowed</span><b id="sPerm">…</b></div>
+  </div>
+  <p id="note" hidden></p>
+
+  <div class="card">
+    <button class="primary" id="turnOn">Turn on notifications</button>
+    <div id="tokenBox" hidden>
+      <p>This device's code. Copy it and paste it into the test script (see the Status Board).</p>
+      <textarea id="token" readonly></textarea>
+      <div class="btns"><button class="secondary" id="copy">Copy code</button></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div>Badge on the app icon</div>
+    <div class="btns">
+      <button class="secondary" id="badge3">Show 3</button>
+      <button class="secondary" id="badgeClear">Clear</button>
+    </div>
+  </div>
+
+  <div class="card"><div id="log">Messages that arrive while this page is open show here.</div></div>
+</main>
+
+<script src="config.js"></script>
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js';
+import { getMessaging, getToken, onMessage, isSupported } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-messaging.js';
+
+const $ = id => document.getElementById(id);
+const set = (id, text, cls) => { const el = $(id); el.textContent = text; el.className = cls || ''; };
+const log = msg => { $('log').textContent = new Date().toLocaleTimeString() + '  ' + msg + '\n' + $('log').textContent; };
+
+const configured = !!(self.FIREBASE_CONFIG.apiKey && self.VAPID_KEY);
+const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const supported = 'serviceWorker' in navigator && 'Notification' in window && await isSupported().catch(() => false);
+
+set('sConfig', configured ? 'Yes' : 'Not yet', configured ? 'good' : 'wait');
+set('sInstalled', installed ? 'Yes' : 'No', installed ? 'good' : (isIOS ? 'bad' : 'wait'));
+set('sSupport', supported ? 'Yes' : 'No', supported ? 'good' : 'bad');
+const showPerm = () => {
+  const p = 'Notification' in window ? Notification.permission : 'none';
+  set('sPerm', p === 'granted' ? 'Yes' : p === 'denied' ? 'Blocked' : 'Not asked', p === 'granted' ? 'good' : p === 'denied' ? 'bad' : 'wait');
+};
+showPerm();
+
+const note = text => { $('note').textContent = text; $('note').hidden = false; };
+if (!configured) note('Waiting for the Firebase settings. Claude adds them once you send them.');
+else if (isIOS && !installed) note('On iPhone: tap Share, then Add to Home Screen, then open Push Test from the Home Screen and come back to this button.');
+else if (!supported) note('This browser can\'t get push notifications. On Android use Chrome; on iPhone you need iOS 16.4 or newer.');
+if (!configured || !supported) $('turnOn').disabled = true;
+
+let messaging;
+async function turnOn() {
+  $('turnOn').disabled = true;
+  try {
+    const perm = await Notification.requestPermission();
+    showPerm();
+    if (perm !== 'granted') { note('Notifications were not allowed. To try again, allow them for this app in the device settings.'); return; }
+    const reg = await navigator.serviceWorker.register('sw.js');
+    await navigator.serviceWorker.ready;
+    messaging = messaging || getMessaging(initializeApp(self.FIREBASE_CONFIG));
+    const token = await getToken(messaging, { vapidKey: self.VAPID_KEY, serviceWorkerRegistration: reg });
+    if (!token) throw new Error('no code came back');
+    $('token').value = token;
+    $('tokenBox').hidden = false;
+    log('Turned on. Code ready to copy.');
+    onMessage(messaging, m => {
+      const n = m.notification || {};
+      log('Arrived with the page open: ' + (n.title || '') + ' · ' + (n.body || ''));
+      reg.showNotification(n.title || 'Oscar', { body: n.body || '', icon: 'icon-192.png' });
+    });
+  } catch (e) {
+    note('Something went wrong: ' + (e && e.message ? e.message : e));
+  } finally {
+    $('turnOn').disabled = false;
+  }
+}
+$('turnOn').addEventListener('click', turnOn);
+
+$('copy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('token').value); $('copy').textContent = 'Copied'; }
+  catch { $('token').select(); $('copy').textContent = 'Select and copy by hand'; }
+});
+
+const badge = async n => {
+  if (!navigator.setAppBadge) { log('This device can\'t show a number on the app icon.'); return; }
+  try { n ? await navigator.setAppBadge(n) : await navigator.clearAppBadge(); log(n ? 'Badge set to ' + n + '. Look at the app icon.' : 'Badge cleared.'); }
+  catch (e) { log('Badge failed: ' + e.message); }
+};
+$('badge3').addEventListener('click', () => badge(3));
+$('badgeClear').addEventListener('click', () => badge(0));
+
+// Already allowed on an earlier visit: fetch the code straight away.
+if (configured && supported && Notification.permission === 'granted') turnOn();
+</script>
+</body>
+</html>
