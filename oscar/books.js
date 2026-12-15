@@ -104,7 +104,7 @@ async function loadUsers() {
 
 // hooks the page's own script calls
 function booksChanged() { stale = true; if (['transactions', 'dashboard', 'reports'].includes(page)) loadBooks(); }
-function booksSignedOut() { books = null; settings = null; people = null; txF = null; sumF = null; repOpen = null; stale = true; }
+function booksSignedOut() { books = null; settings = null; people = null; txF = null; sumF = null; repOpen = null; stale = true; if (typeof ownerSignedOut === 'function') ownerSignedOut(); }
 function onPage(name) {
   if (name !== 'reports') repOpen = null;
   if (name !== 'dashboard') dashFull = false;
@@ -118,6 +118,7 @@ function redraw() {
   else if (page === 'dashboard') drawDash();
   else if (page === 'reports') drawReports();
   else if (page === 'settings') drawSettings();
+  if (typeof acctRedraw === 'function') acctRedraw(); // acct.js: the accountant's own pages
 }
 
 function stateLine() {
@@ -296,6 +297,7 @@ function drawTxn(r, note) {
       h('span', { class: 'muted', text: (it.quantity !== 1 ? it.quantity + ' × ' + money(it.unit_price) + ' · ' : '') + (it.category === 'Tax' ? 'Sales tax' : it.category) }))))) : null,
     h('div', { class: 'card' }, sw('Reviewed', t.reviewed, 'reviewed'), income ? null : sw('Tax deductible', t.deductible !== false, 'deductible')),
     note ? null : h('button', { type: 'button', class: 'btn', text: 'Edit', onclick: () => editTxn(r) }),
+    note || typeof askButton !== 'function' ? null : askButton(t), // acct.js: an accountant asks the owner about it
     h('button', { type: 'button', class: 'btn quiet', text: 'Close', onclick: closePanel })]);
 }
 async function quickEdit(t, fields, sw) {
@@ -370,7 +372,8 @@ function drawDash() {
   const month = (books || []).filter((t) => t.date.slice(0, 7) === ym);
   const o = totals(month);
   const segBtn = (v, t) => h('button', { type: 'button', 'aria-pressed': String(dashView === v), text: t, onclick: () => { dashView = v; drawDash(); } });
-  const out = [stateLine(), h('div', { class: 'seg', role: 'group', 'aria-label': 'Dashboard view' }, segBtn('summary', 'Summary'), segBtn('budget', 'Budget'))];
+  const out = [stateLine(), typeof askCard === 'function' ? askCard() : null, // acct.js: the accountant's questions for the owner
+    h('div', { class: 'seg', role: 'group', 'aria-label': 'Dashboard view' }, segBtn('summary', 'Summary'), segBtn('budget', 'Budget'))];
   if (new Date().getMonth() === 0 && settings && (settings.contractors || []).length) {
     out.push(h('p', { class: 'note-1099', text: '1099-NECs for ' + (new Date().getFullYear() - 1) + ' are due January 31. Your list is in Settings, under Contractors and 1099s.' }));
   }
@@ -564,6 +567,7 @@ function drawSettings() {
   }
   const s = settings, bud = s.budget || [];
   el.replaceChildren(
+    typeof docsCard === 'function' ? docsCard() : '', // acct.js: documents the accountant needs
     usersCard(),
     setCard('Payment methods', s.payment_methods.join(', '), 'Change', () => editList('payment_methods', 'Payment methods', s.payment_methods, 'Like Cash or Company card')),
     setCard('Income categories', s.income_categories.join(', '), 'Change', () => editList('income_categories', 'Income categories', s.income_categories, 'Like Sales or Services')),
@@ -708,4 +712,4 @@ function editThreshold() {
 
 // ---------- start ----------
 cachedBooks();
-if (store.get(PIN_KEY)) onPage(page);
+if (store.get(PIN_KEY) && !store.get(ACCT_KEY)) onPage(page); // an accountant starts in acct.js, which knows her client

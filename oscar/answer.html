@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <title>Oscar · Answer your accountant</title>
+  <link rel="icon" type="image/png" href="icon-192.png">
+  <meta name="theme-color" content="#05080F" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#F4F6FA" media="(prefers-color-scheme: light)">
+  <style>
+    /* Like fix.html: the owner opens this from the email about an accountant's question. Follows the phone's light/dark setting. */
+    :root {
+      --bg: #05080F; --card: #0D192E; --amber: #D97706; --amber-hover: #E8850F; --on-amber: #05080F;
+      --gold: #D6B88D; --coral: #FF7A66; --text: #F7F3EA; --muted: #B8C0D2; --hair: rgba(255, 255, 255, .12);
+      --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+      color-scheme: dark;
+    }
+    @media (prefers-color-scheme: light) {
+      :root { --bg: #F4F6FA; --card: #FFFFFF; --amber: #B45309; --amber-hover: #9A4708; --on-amber: #FFFDF8; --gold: #7A5A1E; --coral: #B42318;
+        --text: #0D192E; --muted: #3F4B60; --hair: rgba(13, 25, 46, .16); color-scheme: light; }
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; font-size: 1rem; line-height: 1.45;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      display: flex; flex-direction: column; align-items: center; padding: max(1rem, env(safe-area-inset-top)) 1rem max(1.5rem, env(safe-area-inset-bottom)); }
+    .container { width: 100%; max-width: 520px; display: flex; flex-direction: column; gap: 1rem; }
+    header { display: flex; align-items: center; gap: .75rem; margin: .5rem 0 .25rem; }
+    header svg { width: 44px; height: 44px; flex: none; border-radius: 10px; }
+    header h1 { font-family: var(--serif); font-weight: 500; font-size: 1.6rem; line-height: 1.1; }
+    header p { color: var(--gold); margin-top: 2px; }
+    .card { background: var(--card); border: 1px solid var(--hair); border-radius: 1.25rem; padding: 1.25rem; display: flex; flex-direction: column; gap: 1rem; }
+    h2 { font-size: 1.15rem; }
+    .muted { color: var(--muted); }
+    .q { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 1.05rem; }
+    label { font-weight: 600; display: flex; flex-direction: column; gap: .35rem; }
+    textarea { background: var(--bg); border: 1px solid var(--hair); border-radius: .6rem; color: var(--text); padding: .75rem; font: inherit; font-size: 1.05rem; min-height: 110px; resize: vertical; width: 100%; }
+    textarea:focus { border-color: var(--amber); outline: none; }
+    .btn { background: var(--amber); color: var(--on-amber); font: inherit; font-size: 1.1rem; font-weight: 700; border: none; border-radius: .8rem; padding: 1rem; min-height: 52px; cursor: pointer; }
+    .btn:hover { background: var(--amber-hover); }
+    .btn:disabled { opacity: .6; cursor: wait; }
+    .btn.quiet { background: transparent; color: var(--text); border: 1px solid var(--hair); }
+    .btn:focus-visible, textarea:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+    .err { color: var(--coral); font-weight: 600; }
+    .file-in { position: fixed; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <svg viewBox="0 0 200 200" aria-hidden="true"><rect width="200" height="200" rx="44" fill="#14213D"/><g transform="translate(-5 5)"><circle cx="100" cy="95" r="55" fill="none" stroke="#B7791F" stroke-width="22" stroke-dasharray="97.2 18" transform="rotate(-80.5 100 95)"/><path d="M100 139 H168 L174 143.4 L168 147.8 L174 152.2 L168 156.6 L174 161 H100 Z" fill="#F7F3EA"/></g></svg>
+      <div><h1>Oscar</h1><p id="biz">A question from your accountant</p></div>
+    </header>
+    <div class="card" id="status" role="status"><h2 id="statusTitle">Loading…</h2><p class="muted" id="statusText"></p></div>
+    <div class="card" id="ask" hidden>
+      <p class="muted" id="about"></p>
+      <p class="q" id="question"></p>
+      <label for="answer">Your answer<textarea id="answer" maxlength="1000" placeholder="Like: Gas for the work truck"></textarea></label>
+      <input type="file" class="file-in" id="photo" accept="image/*" tabindex="-1" aria-label="Choose a photo">
+      <button type="button" class="btn quiet" id="addPhoto">Add a photo (optional)</button>
+      <p class="muted" id="photoNote" role="status"></p>
+      <p class="err" id="err" role="alert" hidden></p>
+      <button type="button" class="btn" id="send">Send the answer</button>
+    </div>
+  </div>
+  <script>
+    // Opening this page only reads the question; nothing changes until Send. The code after # never reaches GitHub's server.
+    const ENDPOINT = 'https://script.google.com/macros/s/AKfycby8_2OhLiTulSMDhzm8ppWCQ8UIFdUaW3cn9-K-xjvf8CAfA1YilryvH7C33KY3bpm3/exec';
+    const code = location.hash.slice(1).toLowerCase();
+    const $ = (id) => document.getElementById(id);
+    let photo = '';
+    async function call(fields) {
+      const res = await fetch(ENDPOINT, { method: 'POST', body: new URLSearchParams(fields), redirect: 'follow' });
+      if (!res.ok) throw new Error('Server ' + res.status);
+      return res.json();
+    }
+    function status(title, text) { $('status').hidden = false; $('statusTitle').textContent = title; $('statusText').textContent = text || ''; }
+    function resize(file) { // as the app does: longest side 1600 px, JPEG
+      return new Promise((resolve, reject) => {
+        const img = new Image(), url = URL.createObjectURL(file);
+        img.onload = () => { const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+          c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          URL.revokeObjectURL(url); resolve(c.toDataURL('image/jpeg', 0.82).split(',')[1]); };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('That photo couldn\'t be opened.')); };
+        img.src = url;
+      });
+    }
+    async function load() {
+      if (!/^[a-f0-9]{64}$/.test(code)) { status('This link is incomplete', 'Open the link from the email again, or answer in the Oscar app: Dashboard, Questions.'); return; }
+      try {
+        const r = await call({ action: 'askload', code });
+        if (!r.ok) { status('Can\'t open this question', r.error); return; }
+        $('biz').textContent = r.customer;
+        $('about').textContent = r.by + ' asked about ' + r.about + ':';
+        $('question').textContent = r.question;
+        $('status').hidden = true; $('ask').hidden = false; $('answer').focus();
+      } catch (e) { status('No connection', 'Check your signal and open the link again.'); }
+    }
+    $('addPhoto').addEventListener('click', () => $('photo').click());
+    $('photo').addEventListener('change', async (e) => {
+      const f = e.target.files[0]; e.target.value = '';
+      if (!f) return;
+      try { photo = await resize(f); $('photoNote').textContent = 'Photo added.'; } catch (err) { $('photoNote').textContent = err.message; }
+    });
+    $('send').addEventListener('click', async () => {
+      const answer = $('answer').value.trim();
+      if (!answer && !photo) { $('err').textContent = 'Type your answer, or add a photo.'; $('err').hidden = false; $('answer').focus(); return; }
+      const btn = $('send'); btn.disabled = true; btn.textContent = 'Sending…'; $('err').hidden = true;
+      try {
+        const r = await call(Object.assign({ action: 'askanswer', code, answer }, photo ? { image: photo, mime_type: 'image/jpeg' } : {}));
+        if (!r.ok) { $('err').textContent = r.error || 'That didn\'t go through. Try again in a minute.'; $('err').hidden = false; return; }
+        if (r.done === false) { $('err').textContent = r.message; $('err').hidden = false; return; }
+        $('ask').hidden = true; status('Sent', r.message);
+      } catch (e) { $('err').textContent = 'No connection. Your answer is still here; try again when you have signal.'; $('err').hidden = false; }
+      finally { btn.disabled = false; btn.textContent = 'Send the answer'; }
+    });
+    load();
+  </script>
+</body>
+</html>
