@@ -13,7 +13,7 @@ let dash = null, dashErr = '', dashBusy = false, dashFilter = '';
 let acctQs = null, acctQsErr = '', qFilter = 'waiting', rules = null;
 let ownerQs = null, ownerDocs = null;
 
-// ---------- signing in (email + master PIN; 5 wrong tries lock it, an emailed code unlocks it) ----------
+// ---------- signing in (email + master PIN; 5 wrong tries lock it, an emailed link unlocks it) ----------
 function showAcctSignIn(rejected) {
   $('acctCard').hidden = false;
   $('acctEmail').value = store.get(ACCT_KEY) || $('acctEmail').value;
@@ -42,16 +42,20 @@ $('acctSave').addEventListener('click', async () => {
   } finally { btn.disabled = false; btn.textContent = 'Sign in'; }
 });
 $('unlockSend').addEventListener('click', async () => {
-  try { const r = await call({ action: 'acctunlock', acct: $('acctEmail').value.trim().toLowerCase() }); toast(r.message || r.error); $('unlockCode').focus(); }
+  try { const r = await call({ action: 'acctunlock', acct: $('acctEmail').value.trim().toLowerCase() }); toast(r.message || r.error); }
   catch (e) { toast('No signal. Try again when you have it.', true); }
 });
-$('unlockGo').addEventListener('click', async () => {
+// the emailed unlock link opens the app at #unlock=<code>; the code is used once, then cleared from the address bar
+async function unlockFromLink(code) {
+  location.hash = ''; // not history.replaceState: the page's own history() (scan history) hides window.history
+  $('pinCard').style.display = 'none'; $('unlockBox').hidden = true; showAcctSignIn(false);
   try {
-    const r = await call({ action: 'acctunlockcode', acct: $('acctEmail').value.trim().toLowerCase(), code: $('unlockCode').value.trim() });
-    toast(r.message || r.error, !r.done);
-    if (r.done) { $('unlockBox').hidden = true; $('acctError').hidden = true; $('unlockCode').value = ''; $('acctPin').focus(); }
-  } catch (e) { toast('No signal. Try again when you have it.', true); }
-});
+    const r = await call({ action: 'acctunlockcode', code });
+    if (r.done && r.email) $('acctEmail').value = r.email;
+    $('acctError').textContent = r.message || r.error; $('acctError').hidden = !!r.done;
+    if (r.done) { toast(r.message); $('acctPin').focus(); } else $('unlockBox').hidden = false;
+  } catch (e) { toast('No signal. Open the link again when you have it.', true); }
+}
 
 function keepAcct(r) {
   acctInfo = r.accountant || acctInfo; acctCats = r.categories || acctCats;
@@ -127,7 +131,8 @@ async function loadDash(fresh) {
   finally { dashBusy = false; }
   redraw();
 }
-const needsAction = (c) => !c.error && (c.look.count > 0 || c.questions.overdue > 0 || c.docs.overdue > 0);
+const lookMin = () => (acctInfo && acctInfo.look_min) || 5;
+const needsAction = (c) => !c.error && (c.look.count >= lookMin() || c.questions.overdue > 0 || c.docs.overdue > 0);
 const soon = (c) => c.deadline && c.deadline.date && c.deadline.date >= today() && c.deadline.date <= inDays(14) && c.deadline.status !== 'Filed';
 function drawHome() {
   const out = [h('button', { type: 'button', class: 'btn', text: 'Add a client', onclick: addClient })];
@@ -150,7 +155,7 @@ function drawHome() {
   const alerts = [];
   cl.forEach((c) => (c.alerts || []).forEach((a) => alerts.push(Object.assign({ customer: c.customer }, a))));
   out.push(h('h2', { text: 'Alerts' }), alerts.length ? h('ul', { class: 'feed' }, alerts.map((a) => h('li', { class: 'k-' + a.kind }, h('span', { class: 'who', text: a.customer }), a.text)))
-    : h('p', { class: 'muted', text: 'Nothing unusual: no spending spikes, recent duplicates or contractors near the 1099 line.' }));
+    : h('p', { class: 'muted', text: 'Nothing unusual: no recent duplicates or contractors near the 1099 line.' }));
   out.push(h('p', { class: 'muted', text: dashBusy ? 'Refreshing…' : 'Numbers from ' + new Date(dash.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '. They can be up to 10 minutes old.' }),
     h('button', { type: 'button', class: 'btn quiet', text: 'Refresh', disabled: dashBusy, onclick: () => loadDash(true) }));
   return out;
@@ -234,7 +239,7 @@ function addClient() {
   const biz = h('input', { type: 'text', maxlength: 80, autocomplete: 'off' }), type = h('input', { type: 'text', maxlength: 80, placeholder: 'Like pressure washing service' });
   const owner = h('input', { type: 'text', maxlength: 60, autocomplete: 'off' }), email = h('input', { type: 'text', inputmode: 'email', autocapitalize: 'off', maxlength: 120 });
   const msg = h('p', { class: 'msg error', hidden: true, role: 'alert' });
-  openPanel('Add a client', [h('p', { class: 'muted', text: 'Oscar makes their folders and sheet, starts them on your category list, and gives you the owner\'s PIN. Takes about half a minute.' }),
+  openPanel('Add a client', [h('p', { class: 'muted', text: 'Oscar makes their folders and sheet, starts them on your category list, shares the sheet with the owner (Google emails them), and gives you the owner\'s PIN. Takes about half a minute.' }),
     field('Business name', biz), field('What kind of business', type), field('Owner\'s name', owner), field('Owner\'s email', email), msg,
     h('button', { type: 'button', class: 'btn', text: 'Add the client', onclick: async (e) => {
       const btn = e.target; btn.disabled = true; btn.textContent = 'Setting it up…'; msg.hidden = true;
@@ -244,6 +249,7 @@ function addClient() {
         saveJ(CLIENTS_KEY, r.clients); fillPicker(); dash = null;
         openPanel(r.customer + ' is set up', [h('p', { text: r.owner + '\'s PIN:' }), h('p', { class: 'pin-show', text: r.pin }),
           h('p', { class: 'note-1099', text: 'Tell ' + r.owner + ' this PIN yourself, in person or by phone. It won\'t show again, and Oscar never emails it.' }),
+          h('p', { class: 'muted', text: r.shared === false ? 'Oscar couldn\'t share the sheet with ' + r.owner + '. Ask Servo Labs to share it.' : 'Their sheet is shared with ' + r.owner + '; Google emails them the link.' }),
           h('button', { type: 'button', class: 'btn', text: 'Done', onclick: () => { closePanel(); loadDash(true); } })], () => { closePanel(); loadDash(true); });
       } catch (err) { msg.textContent = err.message; msg.hidden = false; }
       finally { btn.disabled = false; btn.textContent = 'Add the client'; }
@@ -377,7 +383,7 @@ async function plCsv(tags, from, to, btn) {
   finally { btn.disabled = false; }
 }
 
-// ---------- her settings: category list (each new client starts with it), overdue and spike settings ----------
+// ---------- her settings: category list (each new client starts with it), overdue days and the needs-action count ----------
 function drawAcctSettings() {
   const list = (acctCats || []).map((x) => Object.assign({}, x));
   const ul = h('ul', { class: 'edit-list', style: 'flex-direction:column' });
@@ -390,7 +396,7 @@ function drawAcctSettings() {
   };
   list.forEach(row);
   const msg = h('p', { class: 'msg error', hidden: true, role: 'alert' });
-  const days = h('input', { type: 'number', min: 1, max: 60, value: (acctInfo && acctInfo.overdue_days) || 3 }), spike = h('input', { type: 'number', min: 10, max: 500, value: (acctInfo && acctInfo.spike_pct) || 50 });
+  const days = h('input', { type: 'number', min: 1, max: 60, value: (acctInfo && acctInfo.overdue_days) || 3 }), look = h('input', { type: 'number', min: 1, max: 100, value: lookMin() });
   return [
     h('div', { class: 'card' }, h('h3', { text: 'My categories' }), h('p', { class: 'muted', text: 'Every new client starts with this list. Each client\'s own list can be changed in their sheet\'s Setup tab.' }), ul,
       h('button', { type: 'button', class: 'add', text: '+ Add a category', onclick: () => { const x = { category: '', what: '', taxed: true }; list.push(x); row(x); } }), msg,
@@ -399,10 +405,10 @@ function drawAcctSettings() {
         try { const r = await api({ action: 'acctcatsset', value: JSON.stringify(list) }); if (r.done === false) { msg.textContent = r.message; msg.hidden = false; return; } acctCats = r.categories; msg.hidden = true; toast('Saved.'); }
         catch (err) { msg.textContent = err.message; msg.hidden = false; } finally { e.target.disabled = false; }
       } })),
-    h('div', { class: 'card' }, h('h3', { text: 'Alerts' }), h('div', { class: 'opts' }, field('Questions are overdue after (days)', days), field('A spike is more than (%)', spike)),
+    h('div', { class: 'card' }, h('h3', { text: 'Alerts' }), h('div', { class: 'opts' }, field('Questions are overdue after (days)', days), field('A client needs action at (receipts to look at)', look)),
       h('button', { type: 'button', class: 'mini', text: 'Save', onclick: async () => {
-        try { const r = await api({ action: 'acctsettings', overdue_days: days.value, spike_pct: spike.value }); if (r.done === false) { toast(r.message, true); return; }
-          acctInfo = Object.assign({}, acctInfo, { overdue_days: +days.value, spike_pct: +spike.value }); dash = null; acctQs = null; toast('Saved.'); } catch (e) { toast(e.message, true); } } })),
+        try { const r = await api({ action: 'acctsettings', overdue_days: days.value, look_min: look.value }); if (r.done === false) { toast(r.message, true); return; }
+          acctInfo = Object.assign({}, acctInfo, { overdue_days: +days.value, look_min: +look.value }); dash = null; acctQs = null; toast('Saved.'); } catch (e) { toast(e.message, true); } } })),
     h('div', { class: 'card' }, h('div', { class: 'set-row' }, h('label', { for: 'acctLight', text: 'Light mode' }),
       h('input', { type: 'checkbox', role: 'switch', class: 'switch', id: 'acctLight', checked: store.get('oscarTheme') === 'light', onchange: () => $('themeSwitch').click() })),
       h('div', { class: 'set-row' }, h('span', { text: 'Signed in as ' + (store.get(ACCT_KEY) || '') }), h('button', { type: 'button', class: 'mini', text: 'Sign out', onclick: () => $('signOut').click() })))];
@@ -484,5 +490,7 @@ async function sendDoc(x, f, btn) {
 }
 
 // ---------- start: an accountant who was signed in goes back to where she was ----------
-if (isAcct() && store.get(PIN_KEY)) acctEnter();
+const unlockCode = (location.hash.match(/^#unlock=([a-f0-9]{64})$/i) || [])[1];
+if (unlockCode) unlockFromLink(unlockCode.toLowerCase());
+else if (isAcct() && store.get(PIN_KEY)) acctEnter();
 else if (isAcct()) showPin(false);
