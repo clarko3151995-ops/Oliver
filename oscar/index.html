@@ -414,7 +414,6 @@
       <h2>Account settings</h2>
       <div class="card">
         <div class="set-row"><label for="themeSwitch">Light mode</label><input type="checkbox" role="switch" class="switch" id="themeSwitch"></div>
-        <div class="set-row"><span>PIN</span><button type="button" class="mini" id="changePin">Change PIN</button></div>
         <div class="set-row"><span>Signed in to <b id="signedInTo"></b></span><button type="button" class="mini" id="signOut">Sign out</button></div>
       </div>
       <h2>Business settings</h2>
@@ -1143,14 +1142,11 @@
     });
     $('pinInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('pinSave').click(); });
     $('pinCancel').addEventListener('click', showForm);
-    $('changePin').addEventListener('click', () => showPin(false));
     $('retryBtn').addEventListener('click', flush);
     $('signOut').addEventListener('click', async () => {
       // waiting scans are sent with the PIN at send time, so signing out first could put them in someone else's books
       const waiting = (await DB.all()).length;
       if (waiting) { toast(waiting + (waiting === 1 ? ' receipt is' : ' receipts are') + ' still on this device. Save, send or delete ' + (waiting === 1 ? 'it' : 'them') + ' on the Transactions page first.', true); return; }
-      const acct = store.get(ACCT_KEY);
-      if (!confirm('Sign out of ' + (acct ? 'Oscar' : store.get(CUSTOMER_KEY) || 'Oscar') + ' on this device? You\'ll need your ' + (acct ? 'master PIN' : 'PIN') + ' to sign back in.')) return;
       [PIN_KEY, CUSTOMER_KEY, HISTORY_KEY, NOTE_KEY, CATS_KEY, SCANS_KEY, ROLE_KEY, PERSON_KEY, LISTS_KEY, BOOKS_KEY,
         ACCT_KEY, CLIENT_KEY, CLIENTS_KEY, ACCT_NAME_KEY, ACCT_FIRM_KEY].forEach((k) => store.set(k, null));
       if (typeof booksSignedOut === 'function') booksSignedOut();
