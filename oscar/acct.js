@@ -79,6 +79,7 @@ function acctEnter() {
 }
 function goHome(view) {
   acctView = view || 'home';
+  if (acctView !== 'settings') catsEditing = false; // leaving settings drops unsaved category edits
   document.body.classList.add('acct-home');
   $('clientBar').hidden = true;
   $('bizName').textContent = 'Oscar'; $('personName').textContent = store.get(ACCT_NAME_KEY) || '';
@@ -384,27 +385,46 @@ async function plCsv(tags, from, to, btn) {
 }
 
 // ---------- her settings: category list (each new client starts with it), overdue days and the needs-action count ----------
+let catsEditing = false; // the list shows read-only until she taps Edit, so a stray tap can't remove a category
+function drawCatsView() {
+  const cats = acctCats || [];
+  return h('div', { class: 'card' },
+    h('div', { class: 'card-head' }, h('h3', { text: 'My categories' }),
+      cats.length ? h('button', { type: 'button', class: 'mini', text: 'Edit', onclick: () => { catsEditing = true; redraw(); } }) : null),
+    h('p', { class: 'muted', text: 'Every new client starts with this list. Each client\'s own list can be changed in their sheet\'s Setup tab.' }),
+    h('ul', { class: 'cat-view' }, cats.map((x) => h('li', {},
+      h('div', { class: 'cat-top' }, h('b', { text: x.category }), h('span', { class: 'tag soft', text: x.taxed ? 'Taxed' : 'Not taxed' })),
+      x.what ? h('span', { class: 'muted', text: x.what }) : null))));
+}
 function drawAcctSettings() {
+  if (acctCats && acctCats.length && !catsEditing) return drawAcctOther(drawCatsView());
   const list = (acctCats || []).map((x) => Object.assign({}, x));
   const ul = h('ul', { class: 'edit-list', style: 'flex-direction:column' });
   const row = (x) => {
     const li = h('li', { style: 'flex-wrap:wrap' }, h('input', { type: 'text', maxlength: 60, value: x.category, placeholder: 'Category', 'aria-label': 'Category', oninput: (e) => { x.category = e.target.value; } }),
-      h('button', { type: 'button', class: 'del', 'aria-label': 'Remove', text: '×', onclick: () => { list.splice(list.indexOf(x), 1); li.remove(); } }),
+      h('button', { type: 'button', class: 'del', 'aria-label': 'Remove ' + (x.category || 'this category'), title: 'Remove', text: '×', onclick: () => { list.splice(list.indexOf(x), 1); li.remove(); } }),
       h('input', { type: 'text', maxlength: 300, value: x.what, placeholder: 'What goes here', 'aria-label': 'What goes here', style: 'flex-basis:100%', oninput: (e) => { x.what = e.target.value; } }),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: x.taxed, onchange: (e) => { x.taxed = e.target.checked; } }), 'Taxed'));
     ul.append(li);
   };
   list.forEach(row);
   const msg = h('p', { class: 'msg error', hidden: true, role: 'alert' });
+  const hasSaved = !!(acctCats && acctCats.length);
+  return drawAcctOther(h('div', { class: 'card' }, h('h3', { text: hasSaved ? 'Editing my categories' : 'My categories' }),
+    h('p', { class: 'muted', text: hasSaved ? 'Tap × to remove a category. Nothing changes until you save.' : 'Every new client starts with this list. Each client\'s own list can be changed in their sheet\'s Setup tab.' }), ul,
+    h('button', { type: 'button', class: 'add', text: '+ Add a category', onclick: () => { const x = { category: '', what: '', taxed: true }; list.push(x); row(x); } }), msg,
+    h('button', { type: 'button', class: 'btn', text: 'Save my categories', onclick: async (e) => {
+      e.target.disabled = true;
+      try { const r = await api({ action: 'acctcatsset', value: JSON.stringify(list) }); if (r.done === false) { msg.textContent = r.message; msg.hidden = false; return; }
+        acctCats = r.categories; catsEditing = false; toast('Saved.'); redraw(); }
+      catch (err) { msg.textContent = err.message; msg.hidden = false; } finally { e.target.disabled = false; }
+    } }),
+    hasSaved ? h('button', { type: 'button', class: 'btn quiet', text: 'Cancel', onclick: () => { catsEditing = false; redraw(); } }) : null));
+}
+// the settings cards under the category card
+function drawAcctOther(catsCard) {
   const days = h('input', { type: 'number', min: 1, max: 60, value: (acctInfo && acctInfo.overdue_days) || 3 }), look = h('input', { type: 'number', min: 1, max: 100, value: lookMin() });
-  return [
-    h('div', { class: 'card' }, h('h3', { text: 'My categories' }), h('p', { class: 'muted', text: 'Every new client starts with this list. Each client\'s own list can be changed in their sheet\'s Setup tab.' }), ul,
-      h('button', { type: 'button', class: 'add', text: '+ Add a category', onclick: () => { const x = { category: '', what: '', taxed: true }; list.push(x); row(x); } }), msg,
-      h('button', { type: 'button', class: 'btn', text: 'Save my categories', onclick: async (e) => {
-        e.target.disabled = true;
-        try { const r = await api({ action: 'acctcatsset', value: JSON.stringify(list) }); if (r.done === false) { msg.textContent = r.message; msg.hidden = false; return; } acctCats = r.categories; msg.hidden = true; toast('Saved.'); }
-        catch (err) { msg.textContent = err.message; msg.hidden = false; } finally { e.target.disabled = false; }
-      } })),
+  return [catsCard,
     h('div', { class: 'card' }, h('h3', { text: 'Alerts' }), h('div', { class: 'opts' }, field('Questions are overdue after (days)', days), field('A client needs action at (receipts to look at)', look)),
       h('button', { type: 'button', class: 'mini', text: 'Save', onclick: async () => {
         try { const r = await api({ action: 'acctsettings', overdue_days: days.value, look_min: look.value }); if (r.done === false) { toast(r.message, true); return; }
