@@ -179,7 +179,7 @@ function matrixRow(c) {
     h('span', { class: 'sub', text: 'Documents ' + c.docs.in + ' of ' + c.docs.asked }),
     c.docs.asked ? h('div', { class: 'bar', style: 'grid-column:1/-1', 'aria-hidden': 'true' }, h('i', { style: 'width:' + Math.round(c.docs.in / c.docs.asked * 100) + '%' })) : null,
     h('span', { class: 'sub', text: d && d.date ? 'Next: ' + (d.what || 'deadline') + ', ' + shortDay(d.date) : 'No deadline set' }), status,
-    h('button', { type: 'button', class: 'mini', style: 'grid-column:1/-1', text: 'Deadline, documents, year end', onclick: () => clientPanel(c) }));
+    h('button', { type: 'button', class: 'mini', style: 'grid-column:1/-1', text: 'Held receipts, deadline, documents', onclick: () => clientPanel(c) }));
 }
 async function saveDeadline(c, d) {
   try { const r = await api({ action: 'acctdeadline', client: c.tag, date: d.date || '', what: d.what || '', status: d.status || 'Not Started' });
@@ -191,16 +191,33 @@ async function saveDeadline(c, d) {
 async function clientPanel(c, docs) {
   const d = c.deadline || {};
   const date = h('input', { type: 'date', value: d.date || '' }), what = h('input', { type: 'text', maxlength: 80, value: d.what || '', placeholder: 'Like Q4 941 or 1120-S' });
-  const docList = h('div', {}, spinner('Getting the documents…'));
+  const docList = h('div', {}, spinner('Getting the documents…')), held = h('div', {}, spinner('Getting held receipts…'));
   const year = select([new Date().getFullYear() - 1, new Date().getFullYear()].map((y) => [String(y), String(y)]), String(new Date().getFullYear() - 1), () => {});
   openPanel(c.customer, [
+    h('div', { class: 'card' }, h('h3', { text: 'Held receipts' }),
+      h('p', { class: 'muted', text: 'Receipts Oscar couldn\'t post. Fix it opens the same page the owner gets by email. Once either of you fixes one, both links close.' }), held),
     h('div', { class: 'card' }, h('h3', { text: 'Next deadline' }), field('Date', date), field('What it is', what),
       h('button', { type: 'button', class: 'mini', text: 'Save deadline', onclick: () => saveDeadline(c, { date: date.value, what: what.value, status: d.status }) })),
     h('div', { class: 'card' }, h('h3', { text: 'Documents' }), docList),
     h('div', { class: 'card' }, h('h3', { text: 'Year-end handoff' }), h('p', { class: 'muted', text: 'A PDF with the category totals, receipts still flagged, open questions and the 1099 list, plus a link to the sheet.' }),
       field('Year', year), h('button', { type: 'button', class: 'mini', text: 'Make the PDF', onclick: (e) => handoff(c, year.value, e.target) }))]);
+  loadHeld(c, held);
   try { drawDocs(c, docList, docs || (await api({ action: 'acctdocs', client: c.tag })).docs); }
   catch (e) { docList.replaceChildren(h('p', { class: 'msg error', text: e.message })); }
+}
+// v14.3: her own list of a client's held receipts, so she never waits on the owner to fix them
+async function loadHeld(c, el) {
+  try { drawHeld(c, el, (await api({ action: 'acctheld', client: c.tag })).held || []); }
+  catch (e) { el.replaceChildren(h('p', { class: 'msg error', text: e.message })); }
+}
+function drawHeld(c, el, held) {
+  const again = h('button', { type: 'button', class: 'mini', text: 'Check again', onclick: () => { dash = null; el.replaceChildren(spinner('Getting held receipts…')); loadHeld(c, el); } });
+  const open = (href, text) => h('a', { class: 'link', href: href, target: '_blank', rel: 'noopener', text: text });
+  el.replaceChildren(held.length ? h('ul', { class: 'feed' }, held.map((x) => h('li', {},
+    h('span', { class: 'who', text: [x.vendor || 'Unknown store', x.amount ? money(x.amount) : '', x.date ? shortDay(x.date) : ''].filter(Boolean).join(' · ') }),
+    h('span', { text: x.reason }), h('div', { style: 'display:flex;flex-wrap:wrap;align-items:center;margin:.2rem 0 0 -.75rem' },
+      x.fix ? open(x.fix, 'Fix it') : h('span', { class: 'muted', style: 'padding-left:.75rem', text: 'No Fix it link (unreadable, or over 30 days old). Use the sheet\'s Quarantine tab.' }),
+      x.receipt ? open(x.receipt, 'Open the photo') : null)))) : h('p', { class: 'muted', text: 'Nothing held.' }), again);
 }
 function drawDocs(c, el, docs) {
   const name = h('input', { type: 'text', maxlength: 80, placeholder: 'Like December bank statement' }), due = h('input', { type: 'date' });
